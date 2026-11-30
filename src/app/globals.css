@@ -635,6 +635,12 @@ main > * {
 @media (max-width: 639px) { .nsearch { height: 40px; padding: 0 8px 0 11px; } }
 /* Navbarın öz şüşəsi içində ikinci bulanıqlıq işləmir – nəticələr pəncərəsi demək olar ki, tam ağ olur */
 .topbar-g .search-pop { background: rgb(255 255 255 / .98); }
+/* Karusel navbarın altından keçir: səhifənin ən yuxarı pikselindən başlayır, aşağı kənarı yerində qalır.
+   --under = navbarın tutduğu yer (yuxarı boşluq + hündürlük + 12px); karusel o qədər hündürləşir. */
+.hero-under { --under: 86px; margin-top: calc(-1 * (var(--under) - 12px)); }
+@media (max-width: 639px) { .hero-under { --under: 78px; } }
+.hero-under .hero-card { box-sizing: content-box; padding-top: var(--under); }
+.hero-under .hero-text { top: calc(var(--under) + 4%); }
 /* Tam enli karusel: kənarsız, künc yoxdur */
 .hero-full .hero-slide { padding: 0; opacity: 1; transform: none; }
 .hero-full .hero-card { border-radius: 0; aspect-ratio: 16 / 6; max-height: 70vh; }
