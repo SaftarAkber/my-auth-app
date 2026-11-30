@@ -7,60 +7,15 @@ import { useAuth, type User } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { cx, timeAgo } from "@/lib/format";
 import { LANGS, useLang, type DictKey } from "@/lib/i18n";
-import { Avatar, FullPageLoader, Icon, type IconName } from "@/components/ui";
+import { Avatar, FullPageLoader, Icon, Modal, type IconName } from "@/components/ui";
 import { BRAND, LogoMark } from "@/components/Logo";
 import { Flag } from "@/components/Flags";
 
 type ShellRole = "STUDENT" | "TEACHER" | "ADMIN" | "ANY";
 
-interface NavItem {
-  href: string;
-  key: DictKey;
-  icon: IconName;
-  match: string[];
-  dot?: "requests";
-  exact?: boolean;
-}
-
-const NAV: Record<"STUDENT" | "TEACHER" | "ADMIN", NavItem[]> = {
-  STUDENT: [
-    { href: "/student/teacher", key: "groups", icon: "users", match: ["/student/teacher", "/student/teachers", "/student/groups"] },
-    { href: "/student/my-tests", key: "tests", icon: "file", match: ["/student/my-tests", "/student/attempts"] },
-    { href: "/student/assignments", key: "tasks", icon: "check", match: ["/student/assignments"] },
-    { href: "/student/videos", key: "videos", icon: "video", match: ["/student/videos"] },
-    { href: "/student/market", key: "shop", icon: "bag", match: ["/student/market"] },
-  ],
-  TEACHER: [
-    { href: "/teacher/groups", key: "groups", icon: "users", match: ["/teacher/groups"] },
-    { href: "/teacher/topics", key: "topics", icon: "book", match: ["/teacher/topics"] },
-    { href: "/teacher/tests", key: "tests", icon: "file", match: ["/teacher/tests", "/teacher/attempts"] },
-    { href: "/teacher/lessons", key: "videos", icon: "video", match: ["/teacher/lessons"] },
-    { href: "/teacher/students", key: "students", icon: "grad", match: ["/teacher/students", "/teacher/requests"], dot: "requests" },
-    { href: "/teacher/market", key: "shop", icon: "bag", match: ["/teacher/market"] },
-  ],
-  ADMIN: [
-    { href: "/admin", key: "dashboard", icon: "chart", match: ["/admin"], exact: true },
-    { href: "/admin/users", key: "users", icon: "users", match: ["/admin/users"] },
-    { href: "/admin/content", key: "content", icon: "file", match: ["/admin/content"] },
-    { href: "/admin/pins", key: "pins", icon: "pin", match: ["/admin/pins"] },
-    { href: "/admin/carousel", key: "carousel", icon: "image", match: ["/admin/carousel"] },
-    { href: "/admin/deleted", key: "deleted", icon: "trash", match: ["/admin/deleted"] },
-    { href: "/admin/site", key: "site", icon: "globe", match: ["/admin/site"] },
-  ],
-};
-
 const HOME: Record<User["role"], string> = { STUDENT: "/student", TEACHER: "/teacher", ADMIN: "/admin" };
 
-function Logo() {
-  return (
-    <span className="flex items-center gap-2.5">
-      <LogoMark size={40} />
-      <span className="hidden text-lg font-extrabold tracking-tight text-brand min-[420px]:inline lg:hidden xl:inline">{BRAND}</span>
-    </span>
-  );
-}
-
-/* ───── Axtarış: panelin ortasından aşağı asılan, kənarları dalğa ilə panelə qovuşan blok ───── */
+/* ───── Axtarış (üst zolaqda, Notion üslubu) ───── */
 export interface Hit { kind: string; id: string; title: string; sub: string; href: string; photo: string | null }
 
 const RECENT_KEY = "eduflow-recent-search";
@@ -85,14 +40,6 @@ export function Mark({ text, q }: { text: string; q: string }) {
 }
 
 export const HIT_ICON: Record<string, IconName> = { groups: "users", tests: "file", videos: "video", posts: "news", people: "user" };
-
-function Wing({ side }: { side: "l" | "r" }) {
-  return (
-    <svg className={cx("search-wing", side === "r" && "-scale-x-100")} viewBox="0 0 64 42" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0,0.5 C32,0.5 32,41.5 64,41.5" fill="none" stroke="rgb(var(--line))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
 
 function Search({ t }: { t: (k: DictKey) => string }) {
   const router = useRouter();
@@ -178,12 +125,8 @@ function Search({ t }: { t: (k: DictKey) => string }) {
   const showRecent = open && !ready && recent.length > 0;
 
   return (
-    <div ref={box} className="search-tab" role="search">
-      {/* Bir parça şüşə: forması maska ilə kəsilir, ona görə ortadakı hissə ilə kənarlar arasında fərq görünmür */}
-      <div className="search-glass" aria-hidden="true" />
-      <Wing side="l" />
-      <div className="search-body">
-        <div className="search-pill">
+    <div ref={box} className="relative w-full max-w-[480px]" role="search">
+        <div className="nsearch">
           <Icon name="search" size={15} className="shrink-0 text-muted" />
           <input
             ref={input}
@@ -213,8 +156,6 @@ function Search({ t }: { t: (k: DictKey) => string }) {
             </button>
           ) : null}
         </div>
-      </div>
-      <Wing side="r" />
 
       {(showRecent || (open && ready)) && (
         <div className="search-pop animate-slide-in">
@@ -276,19 +217,50 @@ function Search({ t }: { t: (k: DictKey) => string }) {
 }
 
 interface Notice { id: string; text: string; href: string; at: string }
+interface SideGroup { id: string; name: string; href: string }
+
+/* Qrupları rənglə ayırmaq üçün sabit palitra (ada görə) */
+const DOTS = ["#3b6ea5", "#b7791f", "#7a2e3a", "#2f7d5b", "#5b3fa3", "#2b6360"];
+const dotOf = (s: string) => DOTS[[...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % DOTS.length];
+
+type Link_ = { href: string; label: string; icon: IconName; match?: string[]; exact?: boolean; badge?: number };
+type Section = { title?: string; items: Link_[]; groups?: SideGroup[]; groupsMore?: Link_ };
+
+function SideLink({ l, active, onClick }: { l: Link_; active: boolean; onClick?: () => void }) {
+  const cls = cx("side-it", active && "on");
+  const inner = (
+    <>
+      <Icon name={l.icon} size={18} />
+      <span className="min-w-0 flex-1 truncate">{l.label}</span>
+      {!!l.badge && <span className="side-badge">{l.badge}</span>}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className={cls} onClick={onClick}>{inner}</button>
+  ) : (
+    <Link href={l.href} className={cls} aria-current={active ? "page" : undefined}>{inner}</Link>
+  );
+}
 
 export default function AppShell({ role, children }: { role: ShellRole; children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const search = typeof window !== "undefined" ? window.location.search : "";
   const { lang, setLang, t } = useLang();
-  const [menu, setMenu] = useState<"lang" | "profile" | "notes" | null>(null);
-  // Bildirimlər: "son baxış" vaxtı brauzerdə saxlanılır; ondan yeni olanlar oxunmamış sayılır
+  const [langOpen, setLangOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [sheet, setSheet] = useState<{ title: string; items: Link_[] } | null>(null);
+  // Bildirişlər: "son baxış" vaxtı brauzerdə saxlanılır; ondan yeni olanlar oxunmamış sayılır
   const [seenTick, setSeenTick] = useState(0);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState(0);
+  const [tasks, setTasks] = useState(0);
+  const [groups, setGroups] = useState<SideGroup[]>([]);
   const [notes, setNotes] = useState<Notice[]>([]);
-  const bar = useRef<HTMLDivElement>(null);
+  const langBox = useRef<HTMLDivElement>(null);
+  const createBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -296,7 +268,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
     else if (role !== "ANY" && user.role !== role) router.replace(HOME[user.role]);
   }, [user, loading, role, router]);
 
-  // Bildirimlər (60 san-dən bir və səhifə dəyişəndə)
+  // Bildirişlər (60 san-dən bir və səhifə dəyişəndə)
   const loadNotes = useCallback(() => {
     api<{ items: Notice[] }>("/api/notifications").then((d) => setNotes(d.items)).catch(() => {});
   }, []);
@@ -312,18 +284,34 @@ export default function AppShell({ role, children }: { role: ShellRole; children
     api<{ count: number }>("/api/teacher/requests/count").then((d) => setPending(d.count)).catch(() => {});
   }, [user, pathname]);
 
+  // Yan paneldəki qruplar (tələbə: üzv olduğu, müəllim: öz qrupları) və açıq tapşırıq sayı
+  useEffect(() => {
+    if (!user) return;
+    if (user.role === "STUDENT") {
+      api<{ enrollments: { status: string; group: { id: string; name: string } }[] }>("/api/enrollment/my")
+        .then((d) => setGroups(d.enrollments.filter((e) => e.status === "ACCEPTED").map((e) => ({ id: e.group.id, name: e.group.name, href: `/student/groups/${e.group.id}` }))))
+        .catch(() => {});
+      api<{ assignments: { status: string; active: boolean }[] }>("/api/student/assignments")
+        .then((d) => setTasks(d.assignments.filter((a) => a.status === "pending" && a.active).length))
+        .catch(() => {});
+    } else if (user.role === "TEACHER") {
+      api<{ groups: { id: string; name: string }[] }>("/api/groups")
+        .then((d) => setGroups(d.groups.map((g) => ({ id: g.id, name: g.name, href: `/teacher/groups/${g.id}` }))))
+        .catch(() => {});
+    }
+  }, [user, pathname]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMenu(null);
+    setLangOpen(false);
+    setCreateOpen(false);
+    setSheet(null);
   }, [pathname]);
 
   useEffect(() => {
-    // pointerdown: iPhone-da boş yerə toxunuş mousedown yaratmır, ona görə pəncərə bağlanmırdı
     const click = (e: PointerEvent) => {
-      if (bar.current && !bar.current.contains(e.target as Node)) {
-        setMenu(null);
-        if (bar.current.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
-      }
+      if (langBox.current && !langBox.current.contains(e.target as Node)) setLangOpen(false);
+      if (createBox.current && !createBox.current.contains(e.target as Node)) setCreateOpen(false);
     };
     document.addEventListener("pointerdown", click);
     return () => document.removeEventListener("pointerdown", click);
@@ -331,169 +319,286 @@ export default function AppShell({ role, children }: { role: ShellRole; children
 
   if (loading || !user || (role !== "ANY" && user.role !== role)) return <FullPageLoader />;
 
-  const items = NAV[user.role];
-  const isActive = (i: NavItem) =>
-    i.match.some((m) => (i.exact ? pathname === m : pathname === m || pathname.startsWith(m + "/")));
-  const onProfile = pathname === `/u/${user.id}`;
-  const homeItem: NavItem = { href: HOME[user.role], key: "home", icon: "home", match: [HOME[user.role]], exact: true };
-  const mobileItems = user.role === "ADMIN" ? items : [homeItem, ...items];
-  const showCoin = user.role !== "ADMIN";
   const seenKey = `notif-seen:${user.id}`;
   let seen = 0;
   try {
     seen = seenTick >= 0 ? Number(localStorage.getItem(seenKey) ?? 0) : 0;
   } catch { /* brauzer yaddaşı bağlıdırsa hamısı oxunmamış sayılır */ }
   const unread = notes.filter((n) => new Date(n.at).getTime() > seen);
-  function markSeen() {
+  function openNotes() {
+    setFresh(new Set(unread.map((n) => n.id)));
+    setNotesOpen(true);
+    loadNotes();
     const newest = Math.max(0, ...notes.map((n) => new Date(n.at).getTime()));
     try { localStorage.setItem(seenKey, String(newest)); } catch { /* ignore */ }
-    setSeenTick((t) => t + 1);
+    setSeenTick((x) => x + 1);
   }
 
+  const isActive = (l: Link_) => {
+    const [path, qs] = l.href.split("?");
+    if (qs) return pathname === path && search.includes(qs);
+    return (l.match ?? [path]).some((m) => (l.exact ? pathname === m : pathname === m || pathname.startsWith(m + "/")));
+  };
+  const me = `/u/${user.id}`;
+  const notifLink: Link_ = { href: "#", label: t("notifications"), icon: "bell", badge: unread.length };
+
+  /* ───── Yan panelin quruluşu (rol üzrə) ───── */
+  const sections: Section[] =
+    user.role === "STUDENT"
+      ? [
+          { items: [{ href: "/student", label: t("home"), icon: "home", exact: true }] },
+          { title: "Qruplarım", items: [], groups, groupsMore: { href: "/student/teachers", label: "Qrup tap", icon: "plus" } },
+          {
+            title: "Məşq",
+            items: [
+              { href: "/student/my-tests", label: t("tests"), icon: "file", match: ["/student/my-tests", "/student/attempts", "/student/results"] },
+              { href: "/student/assignments", label: t("tasks"), icon: "checklist", badge: tasks },
+              { href: `${me}?tab=results`, label: "Nəticələrim", icon: "trophy" },
+            ],
+          },
+          {
+            title: "Kəşf et",
+            items: [
+              { href: "/student/teachers", label: "Müəllimlər", icon: "grad", match: ["/student/teachers", "/student/teacher"] },
+              { href: "/student/videos", label: t("videos"), icon: "video" },
+              { href: "/student/market", label: t("shop"), icon: "bag" },
+            ],
+          },
+        ]
+      : user.role === "TEACHER"
+        ? [
+            { items: [{ href: "/teacher", label: t("home"), icon: "home", exact: true }] },
+            { title: "Qruplar", items: [], groups, groupsMore: { href: "/teacher/groups", label: "Bütün qruplar", icon: "users", exact: true } },
+            {
+              title: "Məzmun",
+              items: [
+                { href: "/teacher/topics", label: "Mövzular", icon: "book" },
+                { href: "/teacher/tests", label: "Test paketləri", icon: "file" },
+                { href: "/teacher/lessons", label: t("videos"), icon: "video" },
+              ],
+            },
+            {
+              title: "İzləmə",
+              items: [
+                { href: "/teacher/students", label: t("students"), icon: "grad", match: ["/teacher/students", "/teacher/requests"], badge: pending },
+                { href: "/teacher/results", label: "Nəticələr", icon: "chart", match: ["/teacher/results", "/teacher/attempts"] },
+                { href: "/teacher/market", label: t("shop"), icon: "bag" },
+              ],
+            },
+          ]
+        : [
+            {
+              items: [
+                { href: "/admin", label: t("dashboard"), icon: "chart", exact: true },
+                { href: "/admin/users", label: t("users"), icon: "users" },
+                { href: "/admin/content", label: t("content"), icon: "file" },
+                { href: "/admin/carousel", label: t("carousel"), icon: "image" },
+                { href: "/admin/pins", label: t("pins"), icon: "pin" },
+                { href: "/admin/deleted", label: t("deleted"), icon: "trash" },
+                { href: "/admin/site", label: t("site"), icon: "globe" },
+              ],
+            },
+          ];
+
+  const CREATE: Link_[] = [
+    { href: "/teacher/tests", label: "Test paketi", icon: "file" },
+    { href: me, label: "Paylaşım", icon: "message" },
+    { href: "/teacher/groups", label: "Tapşırıq (qrupda)", icon: "checklist" },
+    { href: "/teacher/lessons", label: "Video", icon: "video" },
+    { href: "/teacher/topics", label: "Mövzu", icon: "book" },
+    { href: "/teacher/groups", label: "Qrup", icon: "users" },
+  ];
+
+  /* ───── Telefon: alt menyu (5 bölmə) ───── */
+  const mobile: (Link_ & { sheet?: Link_[] })[] =
+    user.role === "STUDENT"
+      ? [
+          { href: "/student", label: t("home"), icon: "home", exact: true },
+          { href: "/student/teacher", label: t("groups"), icon: "users", match: ["/student/teacher", "/student/groups"] },
+          { href: "/student/my-tests", label: "Məşq", icon: "checklist", match: ["/student/my-tests", "/student/assignments", "/student/attempts", "/student/results"], badge: tasks },
+          { href: "#", label: "Kəşf", icon: "globe", sheet: sections[3].items },
+          { href: me, label: t("profile"), icon: "user", exact: true },
+        ]
+      : user.role === "TEACHER"
+        ? [
+            { href: "/teacher", label: t("home"), icon: "home", exact: true },
+            { href: "/teacher/groups", label: t("groups"), icon: "users" },
+            { href: "#", label: "Məzmun", icon: "book", sheet: [...sections[2].items, ...CREATE.slice(1, 2)] },
+            { href: "#", label: "İzləmə", icon: "chart", sheet: sections[3].items, badge: pending },
+            { href: me, label: t("profile"), icon: "user", exact: true },
+          ]
+        : [
+            ...sections[0].items.slice(0, 4),
+            { href: "#", label: "Daha çox", icon: "menu", sheet: sections[0].items.slice(4) },
+          ];
+
+  const roleLabel = user.role === "TEACHER" ? "Müəllim" : user.role === "ADMIN" ? "Admin" : "Tələbə";
+
+  const langMenu = (
+    <div className="relative" ref={langBox}>
+      <button
+        type="button"
+        className={cx("bar-ib", langOpen && "on")}
+        aria-label={`${t("language")}: ${LANGS.find((l) => l.code === lang)?.label}`}
+        title={t("language")}
+        aria-expanded={langOpen}
+        onClick={() => setLangOpen((v) => !v)}
+      >
+        <Flag code={lang} />
+      </button>
+      {langOpen && (
+        <div className="pop-menu right-0 top-11 w-52 p-1.5" role="menu">
+          {LANGS.filter((l) => l.code !== lang).map((l) => (
+            <button key={l.code} role="menuitem" onClick={() => { setLang(l.code); setLangOpen(false); }} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition hover:bg-surface-2">
+              <Flag code={l.code} /> {l.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-50 px-3 pt-2.5 max-sm:px-2 max-sm:pt-2">
-        <div className="topbar" ref={bar}><div className="topbar-in">
-          <div className="flex min-w-0 flex-1 basis-0 items-center">
-            <Link href={HOME[user.role]} aria-label="Tworing" className="shrink-0">
-              <Logo />
+    <div className="min-h-screen lg:pl-[248px]">
+      {/* ───── Yan panel (kompüter) ───── */}
+      <aside className="side" aria-label="Əsas menyu">
+        <Link href={HOME[user.role]} className="flex items-center gap-2.5 px-2 pb-3 pt-1" aria-label={BRAND}>
+          <LogoMark size={30} />
+          <span className="text-[17px] font-bold tracking-tight text-brand">{BRAND}</span>
+        </Link>
+
+        {user.role === "TEACHER" && (
+          <div className="relative mb-2" ref={createBox}>
+            <button type="button" className="btn-primary w-full" aria-expanded={createOpen} onClick={() => setCreateOpen((v) => !v)}>
+              <Icon name="plus" size={16} /> Yarat
+            </button>
+            {createOpen && (
+              <div className="pop-menu left-0 right-0 top-12 p-1.5" role="menu">
+                {CREATE.map((c) => (
+                  <Link key={c.label} href={c.href} role="menuitem" className="side-it">
+                    <Icon name={c.icon} size={17} /> {c.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2">
+          {sections.map((sec, si) => (
+            <div key={si} className="flex flex-col gap-0.5">
+              {sec.title && <p className="side-sec">{sec.title}</p>}
+              {si === 0 && user.role !== "ADMIN" && sec.items.map((l) => <SideLink key={l.href} l={l} active={isActive(l)} />)}
+              {si === 0 && user.role !== "ADMIN" && <SideLink l={notifLink} active={notesOpen} onClick={openNotes} />}
+              {si === 0 && user.role === "ADMIN" && sec.items.map((l) => <SideLink key={l.href} l={l} active={isActive(l)} />)}
+              {si > 0 && sec.items.map((l) => <SideLink key={l.href + l.label} l={l} active={isActive(l)} />)}
+              {sec.groups?.map((g) => (
+                <Link key={g.id} href={g.href} className={cx("side-it", pathname.startsWith(g.href) && "on")} title={g.name}>
+                  <span className="side-dot" style={{ background: dotOf(g.id) }} />
+                  <span className="min-w-0 flex-1 truncate">{g.name}</span>
+                </Link>
+              ))}
+              {sec.groupsMore && <SideLink l={sec.groupsMore} active={isActive(sec.groupsMore)} />}
+            </div>
+          ))}
+        </nav>
+
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+          {user.role !== "ADMIN" && (
+            <Link href={`${me}?tab=coins`} className="flex items-center gap-3 rounded-xl bg-[#fbf3d0] px-3 py-2.5 transition hover:brightness-[.98]">
+              <span className="coin-ic" />
+              <span className="leading-tight">
+                <b className="block text-[15px] tabular-nums">{user.coinBalance.toLocaleString("az-AZ")} coin</b>
+                <span className="text-xs text-muted">Balansım</span>
+              </span>
             </Link>
+          )}
+          <div className="flex items-center gap-1">
+            <Link href={me} className={cx("side-it flex-1 !py-1.5", pathname === me && "on")}>
+              <Avatar src={user.photo} name={user.name} size={28} />
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-medium">{user.name}</span>
+                <span className="block text-xs text-muted">{roleLabel}</span>
+              </span>
+            </Link>
+            <Link href={`${me}?tab=settings`} className="btn-icon" aria-label="Tənzimləmələr" title="Tənzimləmələr"><Icon name="settings" size={17} /></Link>
+            <button type="button" className="btn-icon" aria-label={t("logout")} title={t("logout")} onClick={logout}><Icon name="logout" size={17} /></button>
           </div>
+        </div>
+      </aside>
 
-          {/* Tək sıra menyu: ad həmişə görünür (yalnız geniş ekranda; telefonda alt panel) */}
-          <nav className="hidden shrink-0 items-center gap-0.5 lg:flex" aria-label="Əsas menyu">
-            {items.map((i) => (
-              <Link key={i.href} href={i.href} className="tl" title={t(i.key)} aria-current={isActive(i) ? "page" : undefined}>
-                <Icon name={i.icon} size={20} />
-                {/* Admin menyusu (7 bölmə) orta enlikdə yalnız ikon; tələbə və müəllimdə ad həmişə görünür */}
-                <span className={user.role === "ADMIN" ? "max-xl:sr-only" : undefined}>{t(i.key)}</span>
-                {i.dot === "requests" && pending > 0 && (
-                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white">{pending}</span>
-                )}
-              </Link>
-            ))}
-          </nav>
-
-          {/* Sağda yalnız bayraq (dil) və profil; menyu ortada simmetrik qalsın deyə sol və sağ eyni en */}
-          <div className="flex flex-1 basis-0 items-center justify-end gap-1">
-            <div className="relative">
-              <button
-                type="button"
-                className={cx("ib", menu === "lang" && "open")}
-                aria-label={`${t("language")}: ${LANGS.find((l) => l.code === lang)?.label}`}
-                title={t("language")}
-                aria-expanded={menu === "lang"}
-                onClick={() => setMenu(menu === "lang" ? null : "lang")}
-              >
-                <Flag code={lang} />
-              </button>
-              {menu === "lang" && (
-                <div className="pop-menu right-0 w-52 p-1.5" role="menu">
-                  {LANGS.filter((l) => l.code !== lang).map((l) => (
-                    <button
-                      key={l.code}
-                      role="menuitem"
-                      onClick={() => { setLang(l.code); setMenu(null); }}
-                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold transition hover:bg-surface-2"
-                    >
-                      <Flag code={l.code} /> {l.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                aria-label={t("profile")}
-                aria-expanded={menu === "profile" || menu === "notes"}
-                onClick={() => setMenu(menu === "profile" || menu === "notes" ? null : "profile")}
-                className={cx(
-                  "flex items-center gap-2 rounded-full border p-0.5 text-sm font-bold transition-colors xl:pr-2.5",
-                  onProfile || menu === "profile" || menu === "notes" ? "border-brand/40 bg-tint text-brand" : "border-line bg-surface/70 text-ink hover:bg-surface",
-                )}
-              >
-                <span className="relative">
-                  <Avatar src={user.photo} name={user.name} size={30} className="border border-line" />
-                  {unread.length > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-bad" />}
-                </span>
-                <span className="hidden max-w-[130px] truncate xl:inline">{user.name}</span>
-                <Icon name="down" size={14} className="hidden text-muted xl:block" />
-              </button>
-
-              {menu === "profile" && (
-                <div className="pop-menu right-0 w-64 p-1.5" role="menu">
-                  <div className="flex items-center gap-3 px-3 py-2.5">
-                    <Avatar src={user.photo} name={user.name} size={38} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-extrabold">{user.name}</span>
-                      <span className="block text-xs text-muted">{user.role === "TEACHER" ? "Müəllim" : user.role === "ADMIN" ? "Admin" : "Tələbə"}</span>
-                    </span>
-                  </div>
-                  <div className="mx-2 my-1 h-px bg-line" />
-                  <Link href={`/u/${user.id}`} role="menuitem" className="pm-item"><Icon name="user" size={17} /> Profilə bax</Link>
-                  {showCoin && (
-                    <Link href={`/u/${user.id}?tab=coins`} role="menuitem" className="pm-item">
-                      <Icon name="coin" size={17} /> Balansım
-                      <span className="ml-auto flex items-center gap-1.5 tabular-nums text-muted"><span className="coin-ic !h-3.5 !w-3.5" />{user.coinBalance.toLocaleString("az-AZ")}</span>
-                    </Link>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pm-item"
-                    onClick={() => { setFresh(new Set(unread.map((n) => n.id))); setMenu("notes"); loadNotes(); markSeen(); }}
-                  >
-                    <Icon name="bell" size={17} /> {t("notifications")}
-                    {unread.length > 0 && <span className="ml-auto rounded-full bg-bad px-2 text-xs font-bold text-white">{unread.length}</span>}
-                  </button>
-                  <div className="mx-2 my-1 h-px bg-line" />
-                  <button type="button" role="menuitem" className="pm-item text-bad" onClick={logout}><Icon name="logout" size={17} /> {t("logout")}</button>
-                </div>
-              )}
-
-              {menu === "notes" && (
-                <div className="pop-menu right-0 w-[min(22rem,calc(100vw-1.5rem))]">
-                  <div className="flex items-center gap-2 border-b border-line px-2 py-2">
-                    <button type="button" className="btn-icon" aria-label="Geri" onClick={() => setMenu("profile")}><Icon name="left" size={17} /></button>
-                    <p className="text-sm font-extrabold">{t("notifications")}</p>
-                  </div>
-                  <div className="max-h-96 overflow-y-auto">
-                    {notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">{t("noNotifications")}</p>}
-                    {notes.map((n) => (
-                      <Link key={n.id} href={n.href} onClick={() => setMenu(null)} className={cx("block border-b border-line px-4 py-3 transition-colors last:border-0 hover:bg-surface-2", fresh.has(n.id) && "bg-tint")}>
-                        <p className="text-sm font-semibold">{n.text}</p>
-                        <p className="mt-0.5 text-xs text-muted">{timeAgo(n.at)}</p>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-        </div></div>
-        {/* Axtarış: panelin ortasından aşağı asılır (bütün ekranlarda) */}
-        <div className="pointer-events-none relative -mt-px flex justify-center">
-          <Search t={t} />
+      {/* ───── Üst zolaq: axtarış, dil, bildirişlər ───── */}
+      <header className="topbar-n">
+        <Link href={HOME[user.role]} className="flex items-center gap-2 lg:hidden" aria-label={BRAND}>
+          <LogoMark size={30} />
+          <span className="hidden text-base font-bold text-brand min-[400px]:inline">{BRAND}</span>
+        </Link>
+        <div className="hidden flex-1 justify-center md:flex"><Search t={t} /></div>
+        <div className="ml-auto flex items-center gap-1 md:ml-0">
+          {langMenu}
+          {user.role !== "ADMIN" && (
+            <button type="button" className="bar-ib relative" aria-label={t("notifications")} title={t("notifications")} onClick={openNotes}>
+              <Icon name="bell" size={19} />
+              {unread.length > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" />}
+            </button>
+          )}
         </div>
       </header>
+      <div className="sticky top-14 z-30 border-b border-line bg-surface/90 px-3 py-2 backdrop-blur md:hidden"><Search t={t} /></div>
 
       <main className="relative z-10 min-w-0 pb-24 lg:pb-0">{children}</main>
 
-      {/* Telefonda alt menyu: kənarlardan aralı üzən hap, yalnız ikonlar; aktiv bölmə yaşıl dairə */}
-      <nav className="bottom-pill lg:hidden" aria-label="Alt menyu">
-        {mobileItems.map((i) => {
-          const on = isActive(i);
-          return (
-            <Link key={i.href} href={i.href} aria-label={t(i.key)} title={t(i.key)} aria-current={on ? "page" : undefined} className={cx("bp-item", on && "on")}>
-              <Icon name={i.icon} size={21} stroke={on ? 2.4 : 2} />
-              {i.dot === "requests" && pending > 0 && <span className="nb-dot !right-1 !top-1" />}
-            </Link>
+      {/* ───── Telefon: alt menyu ───── */}
+      <nav className="mob-nav lg:hidden" aria-label="Alt menyu">
+        {mobile.map((m) => {
+          const on = m.sheet ? m.sheet.some(isActive) : isActive(m);
+          const body = (
+            <>
+              <span className="relative">
+                <Icon name={m.icon} size={22} stroke={on ? 2.3 : 1.9} />
+                {!!m.badge && <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-bad" />}
+              </span>
+              <span>{m.label}</span>
+            </>
+          );
+          return m.sheet ? (
+            <button key={m.label} type="button" className={cx("mob-it", on && "on")} onClick={() => setSheet({ title: m.label, items: m.sheet! })}>{body}</button>
+          ) : (
+            <Link key={m.label} href={m.href} className={cx("mob-it", on && "on")} aria-current={on ? "page" : undefined}>{body}</Link>
           );
         })}
       </nav>
+
+      <Modal open={!!sheet} onClose={() => setSheet(null)} title={sheet?.title} size="sm">
+        <div className="-mx-2 flex flex-col gap-0.5">
+          {sheet?.items.map((l) => (
+            <Link key={l.href + l.label} href={l.href} className={cx("side-it !py-3 !text-[15px]", isActive(l) && "on")}>
+              <Icon name={l.icon} size={20} /> {l.label}
+              {!!l.badge && <span className="side-badge ml-auto">{l.badge}</span>}
+            </Link>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal open={notesOpen} onClose={() => setNotesOpen(false)} title={t("notifications")} size="md">
+        {notes.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted">{t("noNotifications")}</p>
+        ) : (
+          <ul className="-mx-5 -my-5 divide-y divide-line">
+            {notes.map((n) => (
+              <li key={n.id}>
+                <Link href={n.href} onClick={() => setNotesOpen(false)} className={cx("flex gap-3 px-5 py-3 transition-colors hover:bg-surface-2", fresh.has(n.id) && "bg-tint/60")}>
+                  <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", fresh.has(n.id) ? "bg-bad" : "bg-line-strong")} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">{n.text}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{timeAgo(n.at)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
     </div>
   );
 }

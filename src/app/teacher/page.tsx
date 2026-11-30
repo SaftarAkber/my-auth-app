@@ -5,7 +5,8 @@ import { useFetch } from "@/lib/api";
 import { fmtDateTime, percent, timeAgo } from "@/lib/format";
 import { useState } from "react";
 import GiftModal from "@/components/GiftModal";
-import { Avatar, Empty, Icon, QuickActions, SkeletonList, StatStrip } from "@/components/ui";
+import { Avatar, Empty, Icon, SkeletonList } from "@/components/ui";
+import { useAuth } from "@/context/AuthContext";
 import { PushPrompt } from "@/components/PushNotifications";
 
 interface Stats {
@@ -44,42 +45,45 @@ export default function TeacherDashboard() {
   const recent = (attempts.data?.attempts ?? []).slice(0, 5);
   const s = stats.data;
 
-  const actions = [
-    { href: "/teacher/groups", icon: "users", label: "Yeni qrup" },
-    { href: "/teacher/tests", icon: "file", label: "Test yarat" },
-    { href: "/teacher/lessons", icon: "video", label: "Video əlavə et" },
-    { href: "/teacher/profile", icon: "message", label: "Paylaşım" },
-  ] as const;
+  const { user } = useAuth();
+  const h = new Date().getHours();
+  const hello = h < 12 ? "Sabahınız xeyir" : h < 18 ? "Günortanız xeyir" : "Axşamınız xeyir";
+  const kpis = [
+    { label: "Qrup", value: s?.groups, href: "/teacher/groups" },
+    { label: "Tələbə", value: s?.students, href: "/teacher/students" },
+    { label: "Dərc olunmuş test", value: s?.packages, href: "/teacher/tests" },
+    { label: "Tamamlanan cəhd", value: s?.attempts, href: "/teacher/results" },
+  ];
 
   return (
-    <div className="page space-y-8">
+    <div className="page mx-auto max-w-[1180px] space-y-8">
       <PushPrompt />
-      <div className="flex justify-end">
-        <button className="btn-primary" onClick={() => setGift(true)}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-semibold tracking-tight">{hello}, {user?.name.split(" ")[0]} müəllim</h1>
+          <p className="mt-1 text-muted">{pending.length ? `${pending.length} yeni müraciət cavab gözləyir.` : "Bu gün diqqət tələb edən iş yoxdur."}</p>
+        </div>
+        <button className="btn-secondary" onClick={() => setGift(true)}>
           <Icon name="coin" size={16} /> Coin hədiyyə et
         </button>
       </div>
       <GiftModal open={gift} onClose={() => setGift(false)} />
 
-      <StatStrip
-        loading={!s}
-        items={[
-          { label: "Qrup", value: s?.groups ?? 0, icon: "users", href: "/teacher/groups" },
-          { label: "Tələbə", value: s?.students ?? 0, icon: "grad", href: "/teacher/students" },
-          { label: "Mövzu", value: s?.topics ?? 0, icon: "book", href: "/teacher/topics" },
-          { label: "Dərc olunmuş test", value: s?.packages ?? 0, icon: "file", href: "/teacher/tests" },
-          { label: "Video", value: s?.videos ?? 0, icon: "video", href: "/teacher/lessons" },
-          { label: "Tamamlanan cəhd", value: s?.attempts ?? 0, icon: "chart", href: "/teacher/attempts" },
-        ]}
-      />
-
-      <QuickActions items={[...actions]} />
+      {/* Qısa göstəricilər (Notion: xətli kartlar, kölgəsiz) */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map((k) => (
+          <Link key={k.label} href={k.href} className="rounded-xl border border-line bg-surface px-4 py-3.5 transition hover:border-line-strong">
+            <span className="text-sm text-muted">{k.label}</span>
+            {s ? <b className="mt-0.5 block text-[26px] font-semibold tabular-nums">{(k.value ?? 0).toLocaleString("az-AZ")}</b> : <span className="skeleton mt-2 block h-7 w-16" />}
+          </Link>
+        ))}
+      </section>
 
       <div className="grid gap-8 lg:grid-cols-2">
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-bold">Gözləyən müraciətlər</h2>
-            <Link href="/teacher/requests" className="text-sm font-semibold text-brand hover:underline">Hamısı →</Link>
+            <h2 className="text-lg font-semibold">Diqqət tələb edir · müraciətlər</h2>
+            <Link href="/teacher/requests" className="text-sm font-medium text-info hover:underline">Hamısı →</Link>
           </div>
           {reqs.loading ? (
             <SkeletonList rows={2} className="h-16" />
@@ -103,8 +107,8 @@ export default function TeacherDashboard() {
 
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-bold">Son nəticələr</h2>
-            <Link href="/teacher/results" className="text-sm font-semibold text-brand hover:underline">Hamısı →</Link>
+            <h2 className="text-lg font-semibold">Son nəticələr</h2>
+            <Link href="/teacher/results" className="text-sm font-medium text-info hover:underline">Bütün nəticələr →</Link>
           </div>
           {attempts.loading ? (
             <SkeletonList rows={2} className="h-16" />
@@ -119,7 +123,7 @@ export default function TeacherDashboard() {
                     <p className="truncate text-sm font-semibold">{a.student.name}</p>
                     <p className="truncate text-xs text-muted">{a.package.name} · {fmtDateTime(a.finishedAt)}</p>
                   </div>
-                  <span className="badge-brand">{percent(a.score, a.totalScore)}%</span>
+                  <span className={percent(a.score, a.totalScore) >= 70 ? "badge-ok" : percent(a.score, a.totalScore) >= 40 ? "badge-warn" : "badge-bad"}>{percent(a.score, a.totalScore)}%</span>
                 </div>
               ))}
             </div>
