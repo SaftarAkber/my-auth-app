@@ -57,8 +57,8 @@ export default function TeacherDashboard() {
     <>
       {/* Elanlar karuseli: tam enli, kənarsız */}
       {(hero.data?.slides.length ?? 0) > 0 && (
-        <div className="mt-3">
-          <HeroCarousel slides={hero.data!.slides} full />
+        <div className="hero-under">
+          <HeroCarousel slides={hero.data!.slides} full interval={2500} />
         </div>
       )}
     <div className="page mx-auto max-w-[1180px] space-y-8">

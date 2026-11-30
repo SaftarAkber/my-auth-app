@@ -22,6 +22,9 @@ const RECENT_KEY = "eduflow-recent-search";
 function readRecent(): string[] {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]").slice(0, 5); } catch { return []; }
 }
+function removeRecent(q: string) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(readRecent().filter((x) => x !== q))); } catch { /* ignore */ }
+}
 export function saveRecent(q: string) {
   const v = q.trim();
   if (v.length < 2) return;
@@ -164,10 +167,22 @@ function Search({ t }: { t: (k: DictKey) => string }) {
               <>
                 <p className="search-gh">Son axtarışlar</p>
                 {recent.map((r) => (
-                  <button key={r} type="button" className="search-item" onClick={() => { setQ(r); input.current?.focus(); }}>
-                    <span className="search-ic"><Icon name="clock" size={13} /></span>
-                    <span className="truncate text-[13px] font-semibold">{r}</span>
-                  </button>
+                  <div key={r} className="group/rec flex items-center">
+                    <button type="button" className="search-item min-w-0 flex-1" onClick={() => { setQ(r); input.current?.focus(); }}>
+                      <span className="search-ic"><Icon name="clock" size={13} /></span>
+                      <span className="truncate text-[13px] font-semibold">{r}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-bad"
+                      aria-label={`“${r}” axtarışını sil`}
+                      title="Sil"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { removeRecent(r); setRecent(readRecent()); input.current?.focus(); }}
+                    >
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
                 ))}
               </>
             )}
@@ -243,7 +258,7 @@ function SideLink({ l, active, onClick }: { l: Link_; active: boolean; onClick?:
 }
 
 export default function AppShell({ role, children }: { role: ShellRole; children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const search = typeof window !== "undefined" ? window.location.search : "";
@@ -271,6 +286,8 @@ export default function AppShell({ role, children }: { role: ShellRole; children
     return !v;
   });
   const langBox = useRef<HTMLDivElement>(null);
+  const meBox = useRef<HTMLDivElement>(null);
+  const [meOpen, setMeOpen] = useState(false);
   const createBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -316,6 +333,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLangOpen(false);
+    setMeOpen(false);
     setCreateOpen(false);
     setSheet(null);
   }, [pathname]);
@@ -323,6 +341,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
   useEffect(() => {
     const click = (e: PointerEvent) => {
       if (langBox.current && !langBox.current.contains(e.target as Node)) setLangOpen(false);
+      if (meBox.current && !meBox.current.contains(e.target as Node)) setMeOpen(false);
       if (createBox.current && !createBox.current.contains(e.target as Node)) setCreateOpen(false);
     };
     document.addEventListener("pointerdown", click);
@@ -490,6 +509,28 @@ export default function AppShell({ role, children }: { role: ShellRole; children
               {unread.length > 0 && <span className="bar-count">{unread.length > 99 ? "99+" : unread.length}</span>}
             </button>
           )}
+          <div className="relative" ref={meBox}>
+            <button type="button" className={cx("bar-ib", meOpen && "on")} aria-label="Profil menyusu" aria-expanded={meOpen} onClick={() => setMeOpen((v) => !v)}>
+              <Avatar src={user.photo} name={user.name} size={34} />
+            </button>
+            {meOpen && (
+              <div className="pop-menu right-0 top-12 w-60 p-1.5" role="menu">
+                <div className="flex items-center gap-2.5 px-3 py-2">
+                  <Avatar src={user.photo} name={user.name} size={32} />
+                  <span className="min-w-0 truncate text-sm font-semibold">{user.name}</span>
+                </div>
+                <div className="my-1 h-px bg-line" />
+                <Link href={me} role="menuitem" className="side-it"><Icon name="user" size={17} /> Profilə bax</Link>
+                {user.role !== "ADMIN" && (
+                  <Link href={`${me}?tab=coins`} role="menuitem" className="side-it">
+                    <span className="coin-ic" /> <span className="flex-1">Coin</span>
+                    <b className="tabular-nums">{user.coinBalance.toLocaleString("az-AZ")}</b>
+                  </Link>
+                )}
+                <button type="button" role="menuitem" className="side-it hover:!text-bad" onClick={logout}><Icon name="logout" size={17} /> Çıxış</button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -535,10 +576,6 @@ export default function AppShell({ role, children }: { role: ShellRole; children
               <span className="tabular-nums">{user.coinBalance.toLocaleString("az-AZ")} coin</span>
             </Link>
           )}
-          <Link href={me} className={cx("side-it", pathname === me && !search.includes("tab=coins") && "on")}>
-            <Avatar src={user.photo} name={user.name} size={26} />
-            <span className="min-w-0 flex-1 truncate">{user.name}</span>
-          </Link>
         </div>
       </aside>
 
