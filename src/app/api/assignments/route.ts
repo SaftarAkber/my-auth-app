@@ -6,24 +6,25 @@ import { cleanAssignmentInput } from "@/lib/assignmentInput";
 import { fmtAz, later, sendPush } from "@/lib/push";
 
 /**
- * GET /api/assignments?groupId= — müəllim: qrupun tapşırıqları və hər tələbənin irəliləyişi (yalnız bu qrupun tələbələri)
+ * GET /api/assignments?groupId= — müəllim: qrupun tapşırıqları və hər tələbənin irəliləyişi (yalnız bu qrupun tələbələri).
+ * groupId verilməsə – müəllimin bütün tapşırıqları (bütün qrupların tələbələri ilə).
  */
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireTeacher();
     if ("response" in auth) return auth.response;
     const groupId = req.nextUrl.searchParams.get("groupId") ?? "";
-    if (!groupId || !(await teacherOwnsGroup(auth.user.id, groupId))) return forbidden();
+    if (groupId && !(await teacherOwnsGroup(auth.user.id, groupId))) return forbidden();
 
     const list = await prisma.assignment.findMany({
-      where: { groups: { some: { groupId } }, package: { deletedAt: null } },
+      where: groupId ? { groups: { some: { groupId } }, package: { deletedAt: null } } : { teacherId: auth.user.id, package: { deletedAt: null } },
       select: ASSIGNMENT_SELECT,
       orderBy: { deadline: "desc" },
     });
     const now = Date.now();
     const out = [];
     for (const a of list) {
-      const students = (await assignmentStudents(a)).filter((s) => s.groupIds.includes(groupId));
+      const students = (await assignmentStudents(a)).filter((s) => !groupId || s.groupIds.includes(groupId));
       const counted = await countedAttempts(a, students.map((s) => s.id));
       const rows = students
         .map((s) => {
@@ -32,7 +33,8 @@ export async function GET(req: NextRequest) {
         })
         .sort((x, y) => Number(x.status === "done") - Number(y.status === "done") || x.student.name.localeCompare(y.student.name, "az"));
       const exempt = await prisma.groupMember.findMany({
-        where: { groupId, studentId: { in: a.exempts.map((e) => e.studentId) } },
+        where: { groupId: groupId || { in: a.groups.map((g) => g.groupId) }, studentId: { in: a.exempts.map((e) => e.studentId) } },
+        distinct: ["studentId"],
         select: { student: { select: { id: true, name: true } } },
       });
       out.push({

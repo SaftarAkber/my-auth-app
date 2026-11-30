@@ -34,6 +34,7 @@ model User {
   collections      Collection[]
   videos           Video[]
   attempts         StudentAttempt[]
+  questionReports  QuestionReport[]
   groupPosts       GroupPost[]
   videoComments    VideoComment[]
   videoViews       VideoView[]
@@ -424,6 +425,8 @@ model Question {
   // "Sualları sıfırla": cəhdlərdə istifadə olunmuş sual silinmir, arxivə keçir – redaktorda və yeni testlərdə
   // görünmür, tələbələrin tarixçəsində (cavab kitabçası, reytinq) qalır
   archivedAt    DateTime?
+  // Redaktədən əvvəlki köhnə nüsxə: hansı canlı sualdan götürülüb (keçmiş nəticələr bu nüsxəni göstərir)
+  sourceId      String?
   order         Int          @default(0)
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
@@ -433,6 +436,7 @@ model Question {
 
   @@map("questions")
   reviewComments ReviewComment[]
+  reports        QuestionReport[]
 }
 
 model StudentAttempt {
@@ -457,6 +461,7 @@ model StudentAttempt {
   @@index([packageId, studentId])
   @@map("student_attempts")
   reviewComments ReviewComment[]
+  reports        QuestionReport[]
 }
 
 model StudentAnswer {
@@ -465,6 +470,8 @@ model StudentAnswer {
   isCorrect      Boolean?
   teacherComment String?
   status         AnswerStatus  @default(PENDING)
+  // Müəllim yanlış cavabı əl ilə düzgün sayıb
+  overridden     Boolean       @default(false)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   attemptId      String
@@ -795,4 +802,23 @@ model HeroSlide {
 
   @@index([isActive, order])
   @@map("hero_slides")
+}
+
+// Tələbənin testdəki səhv barədə bildirişi (müəllim görür, sualı düzəldəndə bağlanır)
+model QuestionReport {
+  id         String          @id @default(cuid())
+  questionId String
+  packageId  String
+  attemptId  String?
+  studentId  String
+  text       String          @default("")
+  resolvedAt DateTime?
+  createdAt  DateTime        @default(now())
+  question   Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  attempt    StudentAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  student    User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([packageId])
+  @@index([questionId])
+  @@map("question_reports")
 }

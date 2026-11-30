@@ -44,6 +44,8 @@ interface TestCard {
 interface Profile {
   user: { id: string; name: string; role: "STUDENT" | "TEACHER" | "ADMIN"; bio: string | null; photo: string | null; coverPhoto: string | null; subjects?: string[]; createdAt: string; experienceYears?: number | null; liveOnline?: boolean };
   isOwn: boolean;
+  // E-poçt/telefon: yalnız tələbənin müəllimi, admin və özü üçün gəlir
+  contact?: { email: string | null; phone: string | null } | null;
   stats: { students?: string | null; groups?: number; posts?: number; attempts?: number };
   groups: GroupCard[];
   posts: (PostLite & { group: { id: string; name: string } })[];
@@ -116,7 +118,8 @@ function ProfileInner() {
 
   return (
     <div className="page space-y-6">
-      <section className="card overflow-hidden max-sm:-mx-4 max-sm:-mt-6 max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 max-sm:shadow-none">
+      {/* Profil başlığı: kənarlara qədər, boşluqsuz */}
+      <section className="card -mx-4 -mt-3 overflow-hidden rounded-none border-x-0 border-t-0 shadow-none sm:-mx-6 lg:-mx-8 lg:-mt-5">
         <div className={`relative overflow-hidden border-b border-line bg-surface-2 ${COVER_BOX}`}>
           <CoverArt value={user.coverPhoto} seed={user.id} />
           {isOwn && me?.role !== "ADMIN" && (
@@ -155,6 +158,12 @@ function ProfileInner() {
           ) : isOwn && me?.role !== "ADMIN" ? (
             <p className="mt-2 text-muted">Haqqında bir şey yaz: qələmə bas.</p>
           ) : null}
+          {!isOwn && data.contact && (data.contact.email || data.contact.phone) && (
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+              {data.contact.email && <a href={`mailto:${data.contact.email}`} className="inline-flex items-center gap-1.5 text-muted hover:text-ink"><Icon name="mail" size={15} /> {data.contact.email}</a>}
+              {data.contact.phone && <a href={`tel:${data.contact.phone}`} className="inline-flex items-center gap-1.5 text-muted hover:text-ink"><Icon name="phone" size={15} /> {data.contact.phone}</a>}
+            </p>
+          )}
         </div>
       </section>
       {edit && <ProfileEditor open withCover onClose={() => { setEdit(false); reload(); }} />}
@@ -445,6 +454,25 @@ function HistoryTab({ studentId }: { studentId: string }) {
   const { data, loading, error, reload } = useFetch<{ attempts: (Attempt & { package: { id: string; name: string; isBank: boolean; isMonthly: boolean } })[] }>(
     `/api/teacher/student-attempts/${studentId}`,
   );
+  const confirm = useConfirm();
+  const toast = useToast();
+  // Səhvən daxil olunmuş / vaxtı boşa çıxmış cəhdi silmək: ortalama və cədvəllər onsuz hesablanır
+  async function removeAttempt(a: Attempt & { package: { name: string } }) {
+    const ok = await confirm({
+      title: "Cəhd silinsin?",
+      message: `“${a.package.name}” – ${a.score}/${a.totalScore} nəticəli cəhd birdəfəlik silinəcək. Tələbənin ortalaması, reytinq və aylıq cədvəl onsuz yenidən hesablanacaq. Verilmiş coin geri alınmır.`,
+      confirmText: "Sil",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/attempts/${a.id}`, { method: "DELETE" });
+      toast.success("Cəhd silindi");
+      reload();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  }
   if (loading && !data) return <SkeletonList />;
   if (error || !data) return <ErrorBox message={error ?? "Xəta"} onRetry={reload} />;
   if (data.attempts.length === 0) return <Empty icon="file" title="Testlərinizdə hələ cəhd yoxdur" />;
@@ -467,13 +495,18 @@ function HistoryTab({ studentId }: { studentId: string }) {
               {list.map((a) => {
                 const p = percent(a.score, a.totalScore);
                 return (
-                  <Link key={a.id} href={`/teacher/attempts/${a.id}`} className="row-link">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold">{a.score}/{a.totalScore} düz</p>
-                      <p className="text-xs text-muted">{fmtDateTime(a.finishedAt)}</p>
-                    </div>
-                    <span className={p >= 70 ? "badge-ok" : p >= 40 ? "badge-warn" : "badge-bad"}>{p}%</span>
-                  </Link>
+                  <div key={a.id} className="flex items-center">
+                    <Link href={`/teacher/attempts/${a.id}`} className="row-link min-w-0 flex-1">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold">{a.score}/{a.totalScore} düz</p>
+                        <p className="text-xs text-muted">{fmtDateTime(a.finishedAt)}</p>
+                      </div>
+                      <span className={p >= 70 ? "badge-ok" : p >= 40 ? "badge-warn" : "badge-bad"}>{p}%</span>
+                    </Link>
+                    <button type="button" className="btn-icon mr-2 shrink-0 text-muted hover:!text-bad" aria-label="Cəhdi sil" title="Cəhdi sil" onClick={() => removeAttempt(a)}>
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </div>
                 );
               })}
             </div>

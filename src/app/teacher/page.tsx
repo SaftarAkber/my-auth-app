@@ -6,7 +6,7 @@ import { fmtDateTime, percent, timeAgo } from "@/lib/format";
 import { useState } from "react";
 import GiftModal from "@/components/GiftModal";
 import { Avatar, Empty, Icon, SkeletonList } from "@/components/ui";
-import { useAuth } from "@/context/AuthContext";
+import HeroCarousel, { type HeroSlideData } from "@/components/HeroCarousel";
 import { PushPrompt } from "@/components/PushNotifications";
 
 interface Stats {
@@ -45,9 +45,7 @@ export default function TeacherDashboard() {
   const recent = (attempts.data?.attempts ?? []).slice(0, 5);
   const s = stats.data;
 
-  const { user } = useAuth();
-  const h = new Date().getHours();
-  const hello = h < 12 ? "Sabahınız xeyir" : h < 18 ? "Günortanız xeyir" : "Axşamınız xeyir";
+  const hero = useFetch<{ slides: HeroSlideData[] }>("/api/hero");
   const kpis = [
     { label: "Qrup", value: s?.groups, href: "/teacher/groups" },
     { label: "Tələbə", value: s?.students, href: "/teacher/students" },
@@ -56,13 +54,16 @@ export default function TeacherDashboard() {
   ];
 
   return (
+    <>
+      {/* Elanlar karuseli: tam enli, kənarsız */}
+      {(hero.data?.slides.length ?? 0) > 0 && (
+        <div className="mt-3">
+          <HeroCarousel slides={hero.data!.slides} full />
+        </div>
+      )}
     <div className="page mx-auto max-w-[1180px] space-y-8">
       <PushPrompt />
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-tight">{hello}, {user?.name.split(" ")[0]} müəllim</h1>
-          <p className="mt-1 text-muted">{pending.length ? `${pending.length} yeni müraciət cavab gözləyir.` : "Bu gün diqqət tələb edən iş yoxdur."}</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <button className="btn-secondary" onClick={() => setGift(true)}>
           <Icon name="coin" size={16} /> Coin hədiyyə et
         </button>
@@ -82,7 +83,7 @@ export default function TeacherDashboard() {
       <div className="grid gap-8 lg:grid-cols-2">
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Diqqət tələb edir · müraciətlər</h2>
+            <h2 className="text-lg font-semibold">Müraciətlər</h2>
             <Link href="/teacher/requests" className="text-sm font-medium text-info hover:underline">Hamısı →</Link>
           </div>
           {reqs.loading ? (
@@ -131,5 +132,6 @@ export default function TeacherDashboard() {
         </section>
       </div>
     </div>
+    </>
   );
 }

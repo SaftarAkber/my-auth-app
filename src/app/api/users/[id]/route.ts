@@ -40,9 +40,15 @@ export async function GET(_: NextRequest, { params }: Ctx) {
         }),
         prisma.studentAttempt.count({ where: { studentId: target.id, finishedAt: { not: null }, package: { deletedAt: null } } }),
       ]);
+      // Əlaqə (e-poçt/telefon): yalnız tələbənin öz müəllimi, admin və tələbənin özü görür; digər tələbələr heç vaxt
+      const canContact = isOwn || isAdmin || (me.role === "TEACHER" && groups.some((g) => g.group.teacherId === me.id));
+      const contact = canContact
+        ? await prisma.user.findUnique({ where: { id: target.id }, select: { email: true, phone: true } })
+        : null;
       return NextResponse.json({
         user: target,
         isOwn,
+        contact,
         stats: { groups: groups.length, attempts },
         groups: groups.map((g) => g.group),
         posts: [], hiddenPosts: 0, tests: [], videos: [],

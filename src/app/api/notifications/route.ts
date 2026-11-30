@@ -5,6 +5,7 @@ import { serverError, unauthorized } from "@/lib/guards";
 import { collapsePosts } from "@/lib/posts";
 import { visibleTestWhere } from "@/lib/topics";
 import { visibleVideoWhere } from "@/lib/videoAccess";
+import { teacherReportsWhere } from "@/lib/reports";
 
 interface Item {
   id: string;
@@ -49,6 +50,27 @@ export async function GET() {
           take: 300,
         }),
       ]);
+      // Tələbələrin testdə bildirdiyi səhvlər (paket üzrə bir sətir)
+      const reports = await prisma.questionReport.findMany({
+        where: { ...teacherReportsWhere(user.id), resolvedAt: null },
+        select: { id: true, createdAt: true, packageId: true, question: { select: { package: { select: { name: true } } } } },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+      });
+      const repByPkg = new Map<string, { name: string; n: number; at: Date; last: string }>();
+      for (const r of reports) {
+        const g = repByPkg.get(r.packageId) ?? { name: r.question.package.name, n: 0, at: r.createdAt, last: r.id };
+        g.n++;
+        repByPkg.set(r.packageId, g);
+      }
+      for (const [pid, g] of [...repByPkg.entries()].slice(0, 6)) {
+        items.push({
+          id: `q${pid}-${g.n}-${g.last}`,
+          text: `“${g.name}” testində ${g.n} sual səhv kimi bildirilib`,
+          href: `/teacher/reports?packageId=${pid}`,
+          at: iso(g.at),
+        });
+      }
       for (const r of requests) {
         items.push({ id: `r${r.id}`, text: `${r.student.name} “${r.group.name}” qrupuna qoşulmaq istəyir`, href: "/teacher/requests", at: iso(r.createdAt) });
       }

@@ -64,6 +64,24 @@ export default function PackageQuestionsPage() {
     return () => clearTimeout(t);
   }, [flash, data]);
 
+  // Nəticədən və ya bildirişdən gələndə (?q=<sual ID>): həmin sual tapılır, göstərilir və redaktə pəncərəsi açılır
+  const deepDone = useRef(false);
+  useEffect(() => {
+    if (!data || deepDone.current) return;
+    const qid = new URLSearchParams(window.location.search).get("q");
+    if (!qid) return;
+    deepDone.current = true;
+    const list = data.package.questions;
+    const idx = list.findIndex((x) => x.id === qid);
+    if (idx < 0) { toast.error("Sual paketdə tapılmadı (silinib ola bilər)"); return; }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFilter("ALL");
+    setShown((s) => Math.max(s, idx + 1));
+    setFlash({ id: qid, scroll: true });
+    open(list[idx]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   // "Sualları sıfırla": cəhdlərdə olan suallar arxivə keçir (tarixçə qalır), qalanları silinir
   async function resetAll() {
     const ok = await confirm({

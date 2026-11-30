@@ -47,7 +47,7 @@ export async function GET(_: NextRequest, { params }: Ctx) {
       select: {
         id: true, studentId: true,
         student: { select: { id: true, name: true, photo: true, deletedAt: true } },
-        answers: { select: { questionId: true, isCorrect: true, status: true, answer: true } },
+        answers: { select: { questionId: true, isCorrect: true, status: true, answer: true, question: { select: { sourceId: true } } } },
       },
     });
     // Cədvəldəki kimi: hər tələbədən ən çox düzgün cavablı cəhd
@@ -59,7 +59,7 @@ export async function GET(_: NextRequest, { params }: Ctx) {
     }
 
     const picks = [...best.values()].map((a) => {
-      const x = a.answers.find((r) => r.questionId === questionId);
+      const x = a.answers.find((r) => r.questionId === questionId || r.question.sourceId === questionId);
       return {
         attemptId: a.id,
         student: { id: a.student.id, name: a.student.name, photo: a.student.photo, deleted: !!a.student.deletedAt },

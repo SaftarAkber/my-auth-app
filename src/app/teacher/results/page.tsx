@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import { api, errMsg } from "@/lib/api";
 import { cx, fmtDateTime } from "@/lib/format";
-import { Avatar, Empty, ErrorBox, Icon, PageHeader, SkeletonList, Spinner, useToast } from "@/components/ui";
+import { Avatar, Empty, ErrorBox, Icon, PageHeader, SkeletonList, Spinner, useConfirm, useToast } from "@/components/ui";
 
 type Item = {
   id: string;
@@ -17,18 +17,23 @@ type Item = {
   fast: boolean; pending: number; commented: boolean; coinDue: boolean; rewardCoins: number;
 };
 type Meta = { groups: { id: string; name: string }[]; packages: { id: string; name: string; isBank: boolean; isMonthly: boolean }[]; topics: { id: string; title: string }[] };
-type F = { q: string; period: string; min: number; max: number; groups: string[]; type: string; packageId: string; topicId: string; status: string; fast: boolean };
+type F = { q: string; from: string; to: string; min: number; max: number; groups: string[]; type: string; packageId: string; topicId: string; status: string; fast: boolean };
 
-const EMPTY: F = { q: "", period: "", min: 0, max: 100, groups: [], type: "", packageId: "", topicId: "", status: "", fast: false };
+const EMPTY: F = { q: "", from: "", to: "", min: 0, max: 100, groups: [], type: "", packageId: "", topicId: "", status: "", fast: false };
 const STORE = "teacher-results-filters";
-const PERIODS = [["", "Hamısı"], ["day", "Bu gün"], ["week", "Son 7 gün"], ["month", "Son 30 gün"], ["6m", "Son 6 ay"], ["1y", "Son 1 il"], ["2y", "Son 2 il"]] as const;
+// Tarix aralığı üçün tez seçimlər (gün sayı; 0 = bu gün)
+const QUICK = [[0, "Bu gün"], [6, "7 gün"], [29, "30 gün"], [182, "6 ay"], [364, "1 il"]] as const;
+const quickRange = (days: number) => ({ from: ymd(new Date(Date.now() - days * 86400e3)), to: ymd(new Date()) });
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const TYPES = [["", "Hamısı"], ["bank", "Sual bankı"], ["static", "Adi test"], ["monthly", "Aylıq sınaq"]] as const;
 const STATUSES = [["", "Hamısı"], ["pending", "Açıq sualları yoxlanmalı"], ["nocomment", "Şərh yazılmayıb"], ["nocoin", "Coin verilməyib"]] as const;
 
 const toParams = (f: F) => {
   const p = new URLSearchParams();
   if (f.q.trim()) p.set("q", f.q.trim());
-  if (f.period) p.set("period", f.period);
+  if (f.from) p.set("from", f.from);
+  if (f.to) p.set("to", f.to);
+  if (f.from || f.to) p.set("tz", String(new Date().getTimezoneOffset()));
   if (f.min > 0) p.set("min", String(f.min));
   if (f.max < 100) p.set("max", String(f.max));
   if (f.groups.length) p.set("groups", f.groups.join(","));
@@ -41,7 +46,8 @@ const toParams = (f: F) => {
 };
 const fromParams = (p: URLSearchParams): F => ({
   q: p.get("q") ?? "",
-  period: p.get("period") ?? "",
+  from: p.get("from") ?? "",
+  to: p.get("to") ?? "",
   min: Math.max(0, Math.min(100, Number(p.get("min") ?? 0) || 0)),
   max: p.get("max") === null ? 100 : Math.max(0, Math.min(100, Number(p.get("max")) || 0)),
   groups: (p.get("groups") ?? "").split(",").filter(Boolean),
@@ -52,7 +58,7 @@ const fromParams = (p: URLSearchParams): F => ({
   fast: p.get("fast") === "1",
 });
 const activeCount = (f: F) =>
-  [f.q.trim(), f.period, f.min > 0 || f.max < 100, f.groups.length, f.type, f.packageId, f.topicId, f.status, f.fast].filter(Boolean).length;
+  [f.q.trim(), f.from || f.to, f.min > 0 || f.max < 100, f.groups.length, f.type, f.packageId, f.topicId, f.status, f.fast].filter(Boolean).length;
 const mmss = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} saat ${Math.floor((s % 3600) / 60)} dəq` : `${Math.floor(s / 60)} dəq ${s % 60} san`);
 const pctTone = (p: number) => (p >= 80 ? "bg-ok/15 text-ok" : p >= 50 ? "bg-warn/20 text-[#8a5a00]" : "bg-bad/15 text-bad");
 
@@ -69,6 +75,25 @@ function ResultsFeed() {
   const pathname = usePathname();
   const sp = useSearchParams();
   const toast = useToast();
+  const confirm = useConfirm();
+  // Səhvən daxil olunmuş cəhdi silmək (ortalama və cədvəllər onsuz hesablanır)
+  async function removeAttempt(x: Item) {
+    const ok = await confirm({
+      title: "Cəhd silinsin?",
+      message: `${x.student.name} – “${x.package.name}” (${x.score}/${x.total}) cəhdi birdəfəlik silinəcək. Ortalama, reytinq və aylıq cədvəl onsuz yenidən hesablanacaq. Verilmiş coin geri alınmır.`,
+      confirmText: "Sil",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/attempts/${x.id}`, { method: "DELETE" });
+      setItems((list) => list.filter((i) => i.id !== x.id));
+      setTotal((n) => Math.max(0, n - 1));
+      toast.success("Cəhd silindi");
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  }
   const [f, setF] = useState<F>(() => fromParams(sp));
   const [meta, setMeta] = useState<Meta | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -202,8 +227,8 @@ function ResultsFeed() {
           ) : (
             <ul className="card divide-y divide-line overflow-hidden">
               {items.map((x) => (
-                <li key={x.id}>
-                  <Link href={`/teacher/attempts/${x.id}`} className="flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-tint/60">
+                <li key={x.id} className="group flex items-center">
+                  <Link href={`/teacher/attempts/${x.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-3 transition-colors hover:bg-tint/60">
                     <Avatar src={x.student.photo} name={x.student.name} size={38} />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -226,6 +251,9 @@ function ResultsFeed() {
                       <span className="text-xs font-semibold tabular-nums text-muted">{x.score}/{x.total}</span>
                     </span>
                   </Link>
+                  <button type="button" className="btn-icon mr-1.5 shrink-0 text-muted hover:!text-bad" aria-label="Cəhdi sil" title="Cəhdi sil" onClick={() => removeAttempt(x)}>
+                    <Icon name="trash" size={16} />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -282,8 +310,30 @@ function FilterPanel({ f, set, meta, onReset, active }: { f: F; set: (p: Partial
         {active > 0 && <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={onReset}>Sıfırla ({active})</button>}
       </div>
 
-      <Section title="Vaxt">
-        {PERIODS.map(([v, l]) => <Radio key={v} name="period" value={v} current={f.period} label={l} onPick={(x) => set({ period: x })} />)}
+      <Section title="Tarix aralığı">
+        <div className="grid gap-2">
+          <label className="text-xs font-semibold text-muted">
+            Başlanğıc
+            <input type="date" className="input mt-1 h-10 px-2 text-sm" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} />
+          </label>
+          <label className="text-xs font-semibold text-muted">
+            Son
+            <input type="date" className="input mt-1 h-10 px-2 text-sm" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} />
+          </label>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {QUICK.map(([days, l]) => {
+            const { from, to } = quickRange(days);
+            const on = f.from === from && f.to === to;
+            return (
+              <button key={l} type="button" onClick={() => set(on ? { from: "", to: "" } : { from, to })}
+                className={cx("rounded-full border px-2.5 py-0.5 text-xs font-semibold", on ? "border-brand bg-brand text-white" : "border-line hover:bg-tint")}>
+                {l}
+              </button>
+            );
+          })}
+          {(f.from || f.to) && <button type="button" className="px-1 text-xs font-semibold text-brand hover:underline" onClick={() => set({ from: "", to: "" })}>Təmizlə</button>}
+        </div>
       </Section>
 
       <Section title="Nəticə (%)">

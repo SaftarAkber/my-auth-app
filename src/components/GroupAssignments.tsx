@@ -40,11 +40,11 @@ export function ProgressChip({ count, min, status }: { count: number; min: numbe
   );
 }
 
-/** Müəllim: qrupun "Tapşırıqlar" bölməsi */
-export default function GroupAssignments({ groupId }: { groupId: string }) {
+/** Müəllim: qrupun "Tapşırıqlar" bölməsi (groupId olmasa – bütün tapşırıqlar) */
+export default function GroupAssignments({ groupId, newHref }: { groupId?: string; newHref?: string }) {
   const toast = useToast();
   const confirm = useConfirm();
-  const { data, loading, error, reload } = useFetch<{ assignments: Assignment[] }>(`/api/assignments?groupId=${groupId}`);
+  const { data, loading, error, reload } = useFetch<{ assignments: Assignment[] }>(groupId ? `/api/assignments?groupId=${groupId}` : "/api/assignments");
   const [editing, setEditing] = useState<Assignment | "new" | null>(null);
   const [who, setWho] = useState<{ a: Assignment; student: Assignment["rows"][number]["student"] } | null>(null);
 
@@ -66,7 +66,11 @@ export default function GroupAssignments({ groupId }: { groupId: string }) {
   return (
     <div>
       <div className="mb-4 flex justify-end">
-        <button className="btn-primary" onClick={() => setEditing("new")}><Icon name="plus" size={16} /> Tapşırıq ver</button>
+        {newHref ? (
+          <Link href={newHref} className="btn-primary"><Icon name="plus" size={16} /> Tapşırıq ver</Link>
+        ) : (
+          <button className="btn-primary" onClick={() => setEditing("new")}><Icon name="plus" size={16} /> Tapşırıq ver</button>
+        )}
       </div>
       {list.length === 0 ? (
         <Empty icon="file" title="Hələ tapşırıq yoxdur" text="Test paketi seçin və son tarix qoyun – tələbələr ana səhifədə görəcək." />
@@ -86,7 +90,7 @@ export default function GroupAssignments({ groupId }: { groupId: string }) {
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                     {a.active ? <Countdown to={a.deadline} /> : <span className="font-semibold text-muted">Bitib</span>}
                     <span className="text-muted">{a.done}/{a.rows.length} tələbə bitirib</span>
-                    {a.groups.length > 1 && <span className="badge-muted">{a.groups.map((g) => g.group.name).join(", ")}</span>}
+                    {(a.groups.length > 1 || !groupId) && <span className="badge-muted">{a.groups.map((g) => g.group.name).join(", ")}</span>}
                   </p>
                 </div>
                 <div className="flex gap-1">
@@ -104,7 +108,7 @@ export default function GroupAssignments({ groupId }: { groupId: string }) {
                     </button>
                   </li>
                 ))}
-                {a.rows.length === 0 && <li className="px-3 py-2 text-sm text-muted">Bu qrupda tələbə yoxdur.</li>}
+                {a.rows.length === 0 && <li className="px-3 py-2 text-sm text-muted">{groupId ? "Bu qrupda tələbə yoxdur." : "Tələbə yoxdur."}</li>}
               </ul>
               {a.exempted.length > 0 && <p className="mt-2 text-xs text-muted">Azad edilib: {a.exempted.map((s) => s.name).join(", ")}</p>}
             </article>
@@ -160,8 +164,8 @@ function StudentAttempts({ a, student, onClose }: { a: Assignment; student: { id
 
 type Member = { id: string; name: string; photo: string | null };
 
-/** Yaratma / redaktə forması */
-function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: string; initial: Assignment | null; onClose: () => void; onSaved: () => void }) {
+/** Yaratma / redaktə forması: pəncərədə və ya ayrıca səhifədə (asPage) */
+export function AssignmentEditor({ groupId, initial, onClose, onSaved, asPage }: { groupId?: string | null; initial: Assignment | null; onClose: () => void; onSaved: () => void; asPage?: boolean }) {
   const toast = useToast();
   const pkgs = useFetch<{ packages: { id: string; name: string; isBank: boolean; isPublished: boolean; deletedAt: string | null }[] }>("/api/packages");
   const groups = useFetch<{ groups: { id: string; name: string }[] }>("/api/groups");
@@ -170,7 +174,10 @@ function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: str
   const [deadline, setDeadline] = useState(initial ? toInputDateTime(initial.deadline) : "");
   const [coin, setCoin] = useState(initial?.coinReward ? String(initial.coinReward) : "");
   const [note, setNote] = useState(initial?.note ?? "");
-  const [picked, setPicked] = useState<string[]>(initial ? initial.groups.map((g) => g.groupId) : [groupId]);
+  const [picked, setPicked] = useState<string[]>(initial ? initial.groups.map((g) => g.groupId) : groupId ? [groupId] : []);
+  // Qrup üzrə rejim: bütün qrup (istəyə görə azad edilənlərlə) və ya yalnız seçilmiş tələbələr
+  const [mode, setMode] = useState<Record<string, "all" | "pick">>({});
+  const [openKind, setOpenKind] = useState<"exempt" | "pick">("exempt");
   const [exempt, setExempt] = useState<Set<string>>(new Set(initial?.exempts.map((e) => e.studentId) ?? []));
   const [members, setMembers] = useState<Record<string, Member[]>>({});
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -181,15 +188,44 @@ function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: str
 
   useEffect(() => {
     if (!openGroup || members[openGroup]) return;
-    api<{ members: Member[] }>(`/api/groups/${openGroup}/members`)
-      .then((r) => setMembers((m) => ({ ...m, [openGroup]: r.members })))
+    const gid = openGroup;
+    api<{ members: Member[] }>(`/api/groups/${gid}/members`)
+      .then((r) => {
+        setMembers((m) => ({ ...m, [gid]: r.members }));
+        // "Tək-tək seç" ilk dəfə açılanda heç kim seçilməmiş başlayır (əvvəl azad edilən yoxdursa)
+        if (openKind === "pick") {
+          setExempt((s) => {
+            if (r.members.some((x) => s.has(x.id))) return s;
+            const n = new Set(s);
+            r.members.forEach((x) => n.add(x.id));
+            return n;
+          });
+        }
+      })
       .catch((e) => toast.error(errMsg(e)));
-  }, [openGroup, members, toast]);
+  }, [openGroup, members, toast, openKind]);
+
+  function openPanel(gid: string, kind: "exempt" | "pick") {
+    if (openGroup === gid && openKind === kind) return setOpenGroup(null);
+    setOpenKind(kind);
+    setMode((m) => ({ ...m, [gid]: kind === "pick" ? "pick" : "all" }));
+    const list = members[gid];
+    if (kind === "pick" && list && !list.some((x) => exempt.has(x.id))) {
+      setExempt((s) => { const n = new Set(s); list.forEach((x) => n.add(x.id)); return n; });
+    }
+    setOpenGroup(gid);
+  }
+  const setMany = (ids: string[], on: boolean) =>
+    setExempt((s) => { const n = new Set(s); ids.forEach((id) => (on ? n.delete(id) : n.add(id))); return n; });
 
   async function save() {
     if (!packageId) return toast.error("Test paketi seçin");
     if (!deadline) return toast.error("Son tarixi seçin");
     if (!picked.length) return toast.error("Ən azı bir qrup seçin");
+    for (const g of picked) {
+      const list = members[g];
+      if (mode[g] === "pick" && list && list.length && list.every((m) => exempt.has(m.id))) return toast.error("Seçilmiş qrupda ən azı bir tələbə işarələyin");
+    }
     setBusy(true);
     try {
       const body = {
@@ -214,19 +250,13 @@ function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: str
     }
   }
 
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={initial ? "Tapşırığı redaktə et" : "Yeni tapşırıq"}
-      size="lg"
-      footer={
-        <>
-          <button className="btn-secondary" onClick={onClose} disabled={busy}>Ləğv et</button>
-          <button className="btn-primary" onClick={save} disabled={busy}>{busy ? <Spinner /> : initial ? "Yadda saxla" : "Tapşırıq ver"}</button>
-        </>
-      }
-    >
+  const footer = (
+    <>
+      <button className="btn-secondary" onClick={onClose} disabled={busy}>Ləğv et</button>
+      <button className="btn-primary" onClick={save} disabled={busy}>{busy ? <Spinner /> : initial ? "Yadda saxla" : "Tapşırıq ver"}</button>
+    </>
+  );
+  const form = (
       <div className="grid gap-4">
         <Field label="Test paketi">
           <select className="input" value={packageId} onChange={(e) => setPackageId(e.target.value)}>
@@ -258,7 +288,8 @@ function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: str
         </div>
 
         <div>
-          <span className="label">Qruplar və azad edilənlər</span>
+          <span className="label">Kimə verilsin</span>
+          <p className="mb-2 text-xs text-muted">Qrupu işarələyin. Bütün qrupa verə, bəzilərini azad edə və ya yalnız seçdiyiniz tələbələrə verə bilərsiniz.</p>
           <ul className="divide-y divide-line rounded-lg border border-line">
             {(groups.data?.groups ?? []).map((g) => {
               const on = picked.includes(g.id);
@@ -271,12 +302,46 @@ function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: str
                       <span className="truncate">{g.name}</span>
                     </label>
                     {on && (
-                      <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => setOpenGroup(openGroup === g.id ? null : g.id)}>
-                        {openGroup === g.id ? "Bağla" : "Azad et…"}
-                      </button>
+                      <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        {list && <span className="text-xs text-muted">{list.filter((m) => !exempt.has(m.id)).length}/{list.length} tələbə</span>}
+                        <button type="button" className={cx("text-xs font-semibold hover:underline", mode[g.id] !== "pick" ? "text-brand" : "text-muted")} onClick={() => openPanel(g.id, "exempt")}>
+                          {openGroup === g.id && openKind === "exempt" ? "Bağla" : "Azad et…"}
+                        </button>
+                        <button type="button" className={cx("text-xs font-semibold hover:underline", mode[g.id] === "pick" ? "text-brand" : "text-muted")} onClick={() => openPanel(g.id, "pick")}>
+                          {openGroup === g.id && openKind === "pick" ? "Bağla" : "Tək-tək seç…"}
+                        </button>
+                      </span>
                     )}
                   </div>
-                  {on && openGroup === g.id && (
+                  {on && openGroup === g.id && openKind === "pick" && (
+                    <div className="mt-2 rounded-md bg-surface-2 p-2">
+                      {!list ? (
+                        <Spinner />
+                      ) : list.length === 0 ? (
+                        <p className="text-xs text-muted">Qrupda tələbə yoxdur.</p>
+                      ) : (
+                        <>
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs text-muted">Tapşırıq yalnız işarələnən tələbələrə veriləcək:</p>
+                            <span className="flex gap-3 text-xs font-semibold">
+                              <button type="button" className="text-brand hover:underline" onClick={() => setMany(list.map((m) => m.id), true)}>Hamısını seç</button>
+                              <button type="button" className="text-muted hover:underline" onClick={() => setMany(list.map((m) => m.id), false)}>Heç biri</button>
+                            </span>
+                          </div>
+                          <div className="grid gap-1 sm:grid-cols-2">
+                            {list.map((m) => (
+                              <label key={m.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm">
+                                <input type="checkbox" checked={!exempt.has(m.id)} onChange={(e) => setMany([m.id], e.target.checked)} />
+                                <Avatar src={m.photo} name={m.name} size={22} />
+                                <span className="truncate">{m.name}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {on && openGroup === g.id && openKind === "exempt" && (
                     <div className="mt-2 rounded-md bg-surface-2 p-2">
                       {!list ? (
                         <Spinner />
@@ -307,6 +372,19 @@ function AssignmentEditor({ groupId, initial, onClose, onSaved }: { groupId: str
           </ul>
         </div>
       </div>
+  );
+
+  if (asPage) {
+    return (
+      <div className="card p-4 sm:p-6">
+        {form}
+        <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">{footer}</div>
+      </div>
+    );
+  }
+  return (
+    <Modal open onClose={onClose} title={initial ? "Tapşırığı redaktə et" : "Yeni tapşırıq"} size="lg" footer={footer}>
+      {form}
     </Modal>
   );
 }

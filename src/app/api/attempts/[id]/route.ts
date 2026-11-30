@@ -95,14 +95,14 @@ export async function GET(_: NextRequest, { params }: Ctx) {
         student: { select: { id: true, name: true, photo: true } },
         package: {
           select: {
-            id: true, name: true, isTimed: true, duration: true, shareAnswers: true, allowRetry: true, isBank: true, isMonthly: true,
+            id: true, name: true, isTimed: true, duration: true, shareAnswers: true, allowRetry: true, isBank: true, isMonthly: true, collectionId: true,
             group: { select: { id: true, name: true, teacherId: true } },
           },
         },
         answers: {
           include: {
             question: {
-              select: { id: true, text: true, type: true, options: true, correctAnswer: true, imageUrl: true, order: true },
+              select: { id: true, text: true, type: true, options: true, correctAnswer: true, imageUrl: true, order: true, sourceId: true },
             },
           },
           orderBy: { question: { order: "asc" } },
@@ -137,7 +137,7 @@ export async function GET(_: NextRequest, { params }: Ctx) {
       });
     }
 
-    const qSelect = { id: true, text: true, type: true, options: true, correctAnswer: true, imageUrl: true, order: true } as const;
+    const qSelect = { id: true, text: true, type: true, options: true, correctAnswer: true, imageUrl: true, order: true, sourceId: true } as const;
 
     // Bank testi: bu cəhdə düşən suallar seçim sırası ilə, cavabsızlar da göstərilir
     if (attempt.questionIds.length) {
@@ -163,7 +163,9 @@ export async function GET(_: NextRequest, { params }: Ctx) {
       select: qSelect,
     });
     const numbers: Record<string, number> = Object.fromEntries(activeQuestions.map((q, i) => [q.id, i + 1]));
-    const answered = new Set(attempt.answers.map((a) => a.question.id));
+    // Redaktədən əvvəlki nüsxəyə verilmiş cavab canlı sualın nömrəsini alır və o sual "cavabsız" sayılmır
+    for (const a of attempt.answers) if (a.question.sourceId && numbers[a.question.sourceId]) numbers[a.question.id] = numbers[a.question.sourceId];
+    const answered = new Set(attempt.answers.flatMap((a) => [a.question.id, a.question.sourceId ?? a.question.id]));
     const blanks =
       attempt.finishedAt && !attempt.package.allowRetry ? activeQuestions.filter((q) => !answered.has(q.id)) : [];
 

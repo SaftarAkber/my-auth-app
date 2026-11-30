@@ -30,11 +30,6 @@ interface Attempt {
 }
 interface Notice { id: string; text: string; href: string; at: string }
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 5 ? "Gecəniz xeyrə" : h < 12 ? "Sabahınız xeyir" : h < 18 ? "Günortanız xeyir" : "Axşamınız xeyir";
-}
-
 /** "Bu gün" kartı: rəng mənası — qırmızımtıl = vaxt, göy = davam et, sarı = sınaq/yarış */
 function TodayCard({ tone, icon, kicker, title, meta, children, href }: {
   tone: "rose" | "sky" | "yellow" | "mint"; icon: IconName; kicker: string; title: string; meta?: string; children?: React.ReactNode; href?: string;
@@ -79,22 +74,21 @@ export default function StudentHome() {
     if (data) setTaking({ name: a.package.name, data });
   }
 
-  const first = user?.name.split(" ")[0] ?? "";
-  const summary = [
-    openTasks.length ? `${openTasks.length} açıq tapşırığın` : null,
-    running.length ? `${running.length} yarımçıq testin` : null,
-  ].filter(Boolean).join(" və ");
   const loadingToday = !tasks.data || !attempts.data;
 
   return (
+    <>
+      {/* ───── Elanlar karuseli: tam enli, kənarsız ───── */}
+      {(hero.data?.slides.length ?? 0) > 0 && (
+        <div className="mt-3">
+          <HeroCarousel slides={hero.data!.slides} full />
+        </div>
+      )}
     <div className="page mx-auto max-w-[1180px]">
       <PushPrompt />
 
-      {/* ───── Salam + "Bu gün" ───── */}
-      <h1 className="text-[28px] font-semibold tracking-tight">{greeting()}, {first}</h1>
-      <p className="mt-1 text-muted">{loadingToday ? " " : summary ? `Bu gün ${summary} var.` : "Bu gün hər şey qaydasındadır. Yeni test işləyə bilərsən."}</p>
-
-      <section className="mt-5 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Bu gün">
+      {/* ───── "Bu gün" ───── */}
+      <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Bu gün">
         {loadingToday ? (
           [0, 1, 2].map((i) => <div key={i} className="skeleton h-[150px]" />)
         ) : (
@@ -125,13 +119,6 @@ export default function StudentHome() {
           </>
         )}
       </section>
-
-      {/* ───── Elanlar karuseli ───── */}
-      {(hero.data?.slides.length ?? 0) > 0 && (
-        <div className="hero-compact -mx-4 mt-8 sm:-mx-6 lg:-mx-8">
-          <HeroCarousel slides={hero.data!.slides} />
-        </div>
-      )}
 
       {taking && <TestTaker name={taking.name} data={taking.data} onClose={() => { setTaking(null); attempts.reload(); }} />}
 
@@ -223,5 +210,6 @@ export default function StudentHome() {
         </aside>
       </div>
     </div>
+    </>
   );
 }
