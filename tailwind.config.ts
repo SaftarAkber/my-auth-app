@@ -33,6 +33,8 @@ const config: Config = {
         tiger: token("tiger"),
         flame: token("flame"),
       },
+      // Notion üslubu: başlıqlar ağır deyil (Inter 600–700)
+      fontWeight: { extrabold: "700", black: "750" },
       boxShadow: {
         soft: "var(--shadow)",
         hard: "var(--hard)",
