@@ -555,7 +555,7 @@ main > * {
 
 /* Qovluq tabları (qrup səhifəsi): aktiv tab panel ilə bir parça */
 .ftabs-wrap { position: relative; }
-.ftabs { display: flex; overflow-x: auto; scrollbar-width: none; position: relative; z-index: 2; }
+.ftabs { display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; position: relative; z-index: 2; touch-action: pan-x; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .ftabs::-webkit-scrollbar { display: none; }
 .ftab {
   position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px;
@@ -570,9 +570,13 @@ main > * {
 .ftabs-solo + * { margin-top: 0 !important; }
 
 /* ───────────── Ana səhifə karuseli ───────────── */
-.hero-slide { padding: 0 6px; opacity: .6; transform: scale(.94); transition: opacity .9s, transform .9s; cursor: pointer; }
-.hero-slide.on { opacity: 1; transform: none; cursor: grab; }
-.hero-slide.no-anim, .hero-slide.no-anim * { transition: none !important; }
+/* Brauzerin öz sürüşməsi (scroll-snap): axıcı, bir toxunuşda yalnız bir slayd */
+.hero-scroller { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; cursor: grab; }
+.hero-scroller::-webkit-scrollbar { display: none; }
+.hero-slide { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.hero-card { contain: paint; }
+/* Görünməyən slaydların fon animasiyaları dayanır – telefonda ləngimə olmasın */
+.hero-slide:not(.on) * { animation-play-state: paused !important; }
 .hero-card { position: relative; aspect-ratio: 16 / 9; max-height: 72vh; width: 100%; overflow: hidden; border-radius: 22px; background: #111; container-type: inline-size; color: #fff; }
 @media (max-width: 639px) { .hero-card { aspect-ratio: 4 / 3; border-radius: 18px; } }
 .hero-poster { font-family: var(--font-poster), Impact, sans-serif; }
@@ -641,8 +645,30 @@ main > * {
 @media (max-width: 639px) { .hero-under { --under: 78px; } }
 .hero-under .hero-card { box-sizing: content-box; padding-top: var(--under); }
 .hero-under .hero-text { top: calc(var(--under) + 4%); }
+/* Telefonda: ağır fon animasiyaları (fırlanma, parıltı, böyümə) söndürülür; mətn aşağıda, şəkil sağda tam görünür */
+@media (max-width: 639px) {
+  .hero-full .hero-spin, .hero-full .hero-glow, .hero-full .hero-float { animation: none !important; }
+  .hero-full .hero-zoom { transition: none; transform: none !important; }
+  .hero-full .hero-card > .bg-gradient-to-r { background-image: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / .25) 55%, transparent 80%); }
+  .hero-full .hero-text { inset: auto 5% 6% 5%; top: auto !important; }
+  .hero-full .hero-sticker { font-size: 13px; margin-bottom: 8px; }
+  .hero-full .hero-title { font-size: 22px; }
+  .hero-full .hero-sub { font-size: 13px; margin-top: 4px; }
+  .hero-full .hero-note { font-size: 12px; margin-top: 8px; }
+  .hero-full .hero-cd > span { min-width: 40px; padding: 5px 3px 4px; border-radius: 8px; }
+  .hero-full .hero-cd b { font-size: 17px; }
+  .hero-full .hero-cd small { font-size: 8px; }
+}
+.cover-under { --under: 86px; }
+@media (max-width: 639px) { .cover-under { --under: 78px; } }
+.cover-under .cover-box { box-sizing: content-box; padding-top: var(--under); }
+.cover-under .cover-top { top: calc(var(--under) + 14px); }
+/* Qrup başlığı: yalnız telefonda fon navbarın altından keçir */
+@media (max-width: 639px) {
+  .cover-under-m { margin-top: -90px !important; }
+  .cover-under-m .cover-box { box-sizing: content-box; padding-top: 78px; }
+}
 /* Tam enli karusel: kənarsız, künc yoxdur */
-.hero-full .hero-slide { padding: 0; opacity: 1; transform: none; }
 .hero-full .hero-card { border-radius: 0; aspect-ratio: 16 / 6; max-height: 70vh; }
 @media (max-width: 639px) { .hero-full .hero-card { aspect-ratio: 4 / 3; border-radius: 0; } }
 .mob-nav { position: fixed; inset: auto 0 0 0; z-index: 50; display: flex; justify-content: space-around; border-top: 1px solid rgb(var(--line)); background: rgb(var(--surface) / .95); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }

@@ -119,14 +119,14 @@ function ProfileInner() {
   return (
     <div className="page space-y-6">
       {/* Profil başlığı: kənarlara qədər, boşluqsuz */}
-      <section className="card -mx-4 -mt-3 overflow-hidden rounded-none border-x-0 border-t-0 shadow-none sm:-mx-6 lg:-mx-8 lg:-mt-5">
-        <div className={`relative overflow-hidden border-b border-line bg-surface-2 ${COVER_BOX}`}>
+      <section className="cover-under card -mx-4 -mt-[90px] overflow-hidden rounded-none border-x-0 border-t-0 shadow-none sm:-mx-6 sm:-mt-[98px] lg:-mx-8 lg:-mt-[106px]">
+        <div className={`cover-box relative overflow-hidden border-b border-line bg-surface-2 ${COVER_BOX}`}>
           <CoverArt value={user.coverPhoto} seed={user.id} />
           {isOwn && me?.role !== "ADMIN" && (
             <button
               onClick={() => setEdit(true)}
               aria-label="Divar kağızını dəyiş"
-              className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-line bg-white shadow-soft transition hover:bg-tint"
+              className="cover-top absolute right-4 grid h-10 w-10 place-items-center rounded-full border border-line bg-white shadow-soft transition hover:bg-tint"
             >
               <Icon name="image" size={18} />
             </button>

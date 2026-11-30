@@ -8,7 +8,6 @@ import { cx, timeAgo } from "@/lib/format";
 import { subjectLabel } from "@/lib/subjects";
 import TestTaker, { useStartTest, type AttemptStart } from "@/components/TestTaker";
 import { Avatar, Icon, Img, SkeletonList, type IconName } from "@/components/ui";
-import { PushPrompt } from "@/components/PushNotifications";
 import type { MyAssignment } from "@/components/StudentAssignments";
 import type { TeacherCardData } from "@/components/ProfileCards";
 import StudentFeed from "@/components/StudentFeed";
@@ -85,7 +84,6 @@ export default function StudentHome() {
         </div>
       )}
     <div className="page mx-auto max-w-[1180px]">
-      <PushPrompt />
 
       {/* ───── "Bu gün" ───── */}
       <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Bu gün">
@@ -161,7 +159,8 @@ export default function StudentHome() {
         </div>
 
         {/* ───── Sağ sütun: bildirişlər və müəllimlər ───── */}
-        <aside className="min-w-0 space-y-8">
+        {/* Telefonda gizlidir: səhifə paylaşımlarla davam edir */}
+        <aside className="hidden min-w-0 space-y-8 lg:block">
           <section>
             <h2 className="mb-3 text-lg font-semibold">Son bildirişlər</h2>
             <div className="overflow-hidden rounded-xl border border-line bg-surface">

@@ -7,7 +7,6 @@ import { useState } from "react";
 import GiftModal from "@/components/GiftModal";
 import { Avatar, Empty, Icon, SkeletonList } from "@/components/ui";
 import HeroCarousel, { type HeroSlideData } from "@/components/HeroCarousel";
-import { PushPrompt } from "@/components/PushNotifications";
 
 interface Stats {
   students: number;
@@ -62,7 +61,6 @@ export default function TeacherDashboard() {
         </div>
       )}
     <div className="page mx-auto max-w-[1180px] space-y-8">
-      <PushPrompt />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <button className="btn-secondary" onClick={() => setGift(true)}>
           <Icon name="coin" size={16} /> Coin hədiyyə et

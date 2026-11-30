@@ -158,6 +158,11 @@ function StudentAttempts({ a, student, onClose }: { a: Assignment; student: { id
         </ul>
       )}
       {data && data.coins > 0 && <p className="mt-3 text-sm font-semibold text-ok"><Icon name="coin" size={14} /> +{data.coins} coin verilib</p>}
+      {data && data.attempts.length > 0 && (
+        <Link href={`/teacher/assignments/${a.id}/student/${student.id}`} className="btn-primary mt-4 w-full">
+          <Icon name="x" size={16} /> Səhvlərə bax
+        </Link>
+      )}
     </Modal>
   );
 }

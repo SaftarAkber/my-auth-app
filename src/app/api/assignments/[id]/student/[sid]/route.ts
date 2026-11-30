@@ -15,8 +15,11 @@ export async function GET(_: NextRequest, { params }: Ctx) {
     if (!a) return notFound();
     if (a.teacherId !== auth.user.id && auth.user.role !== "ADMIN") return forbidden();
     const attempts = (await countedAttempts(a, [sid])).get(sid) ?? [];
-    const reward = await prisma.assignmentReward.findUnique({ where: { assignmentId_studentId: { assignmentId: id, studentId: sid } }, select: { coins: true } });
-    return NextResponse.json({ attempts, minAttempts: a.minAttempts, coins: reward?.coins ?? 0 });
+    const [reward, student] = await Promise.all([
+      prisma.assignmentReward.findUnique({ where: { assignmentId_studentId: { assignmentId: id, studentId: sid } }, select: { coins: true } }),
+      prisma.user.findUnique({ where: { id: sid }, select: { id: true, name: true, photo: true } }),
+    ]);
+    return NextResponse.json({ attempts, minAttempts: a.minAttempts, coins: reward?.coins ?? 0, student, package: a.package, deadline: a.deadline, createdAt: a.createdAt });
   } catch (error) {
     return serverError(error);
   }

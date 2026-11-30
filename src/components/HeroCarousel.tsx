@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/lib/format";
 
 /* Tələbə ana səhifəsinin yuxarısındakı karusel.
@@ -66,7 +66,7 @@ function Art({ s }: { s: HeroSlideData }) {
   const d = s.countdownAt ? new Date(s.countdownAt) : null;
   const hl = s.highlight ?? "";
   return (
-    <svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" aria-hidden="true">
+    <svg viewBox="0 0 960 540" preserveAspectRatio="xMaxYMid slice" className="absolute inset-0 h-full w-full" aria-hidden="true">
       <Defs p={p} />
       {t === "exam" && (
         <>
@@ -224,141 +224,123 @@ export function HeroSlideView({ s }: { s: HeroSlideData }) {
   );
 }
 
-/* ───── Karusel: sonsuz dövr, qonşu slaydların kənarı görünür, barmaqla/siçanla sürüşür ───── */
-export default function HeroCarousel({ slides, interval = 3000, full = false }: { slides: HeroSlideData[]; interval?: number; full?: boolean }) {
+/* ───── Karusel: tam enli, sonsuz dövr. Sürüşmə brauzerin öz (scroll-snap) mexanizmi ilə –
+   telefonda barmağın altında axıcı gedir, iki slayd birdən keçmir. Kənarlarda klon slaydlar var:
+   sonuncudan sonra 1-ci, 1-cidən əvvəl sonuncu gəlir. ───── */
+export default function HeroCarousel({ slides, interval = 3000 }: { slides: HeroSlideData[]; interval?: number; full?: boolean }) {
   const n = slides.length;
   const loop = n > 1;
   const list = loop ? [slides[n - 1], ...slides, slides[0]] : slides;
-  const [pos, setPos] = useState(loop ? 1 : 0);
-  const [anim, setAnim] = useState(true);
-  const track = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; dx: number; moved: boolean } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(loop ? 1 : 0);
+  const activeRef = useRef(active);
   const hover = useRef(false);
-  const moved = useRef(false);
-  const [tick, setTick] = useState(0);
+  const touching = useRef(false);
+  const lastUser = useRef(0);
+  const mouse = useRef<{ x: number; left: number; moved: boolean } | null>(null);
 
-  // aktiv slaydın eni (%): adi rejimdə qalan 12% qonşulara, tam enli rejimdə kənarsız
-  const W = full ? 100 : 88;
-  const baseOf = (p: number) => `calc(${-p * W}% + ${(100 - W) / 2}%)`;
-  const base = baseOf(pos);
-  const posRef = useRef(pos);
-  useEffect(() => { posRef.current = pos; }, [pos]);
+  const width = () => box.current?.clientWidth || 1;
+  /** Animasiyasız mövqeyə keçid (klondan əsl slayda) */
+  const jump = useCallback((i: number) => {
+    const el = box.current;
+    if (!el) return;
+    el.style.scrollSnapType = "none";
+    el.scrollLeft = i * el.clientWidth;
+    void el.offsetWidth;
+    el.style.scrollSnapType = "";
+  }, []);
+  const mark = useCallback((i: number) => { activeRef.current = i; setActive(i); }, []);
 
-  /** Klon üzərindədirsə (0 və ya n+1) hiss olunmadan əsl slayda keçir və həmin mövqeyi qaytarır */
-  const normalize = useCallback(() => {
-    let cur = posRef.current;
-    if (!loop) return cur;
-    if (cur <= 0) cur += n;
-    else if (cur >= n + 1) cur -= n;
-    if (cur !== posRef.current) {
-      posRef.current = cur;
-      if (track.current) {
-        track.current.style.transition = "none";
-        track.current.style.transform = `translateX(${baseOf(cur)})`;
-        void track.current.offsetWidth; // brauzer yeni mövqeyi animasiyasız qəbul etsin
-        track.current.style.transition = "";
-      }
-    }
-    return cur;
-  }, [loop, n]);
+  // İlk açılış və ekran ölçüsü dəyişəndə aktiv slayd yerində qalır
+  useLayoutEffect(() => { jump(activeRef.current); }, [jump, n]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => jump(activeRef.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [jump]);
 
-  /** Bir addım irəli (1) və ya geri (-1): 4-cüdən sonra 1-ci, 1-cidən əvvəl 4-cü gəlir */
-  const step = useCallback((d: number) => {
-    const cur = normalize();
-    const next = Math.max(0, Math.min(n + 1, cur + d));
-    posRef.current = next;
-    setAnim(true);
-    setPos(next);
-  }, [normalize, n]);
+  // Sürüşmə dayananda: aktiv slayd təyin olunur, klondadırsa əsl slayda keçilir
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      if (touching.current || mouse.current) return;
+      const i = Math.round(el.scrollLeft / width());
+      if (loop && i <= 0) { jump(n); mark(n); }
+      else if (loop && i >= n + 1) { jump(1); mark(1); }
+      else if (i !== activeRef.current) mark(i);
+    };
+    const onScroll = () => { clearTimeout(t); t = setTimeout(settle, 140); };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scrollend", settle);
+    return () => { clearTimeout(t); el.removeEventListener("scroll", onScroll); el.removeEventListener("scrollend", settle); };
+  }, [loop, n, jump, mark]);
 
-  const goTo = useCallback((p: number) => {
-    normalize();
-    posRef.current = p;
-    setAnim(true);
-    setPos(p);
-  }, [normalize]);
-
-  // Avtomatik keçid (siçan üstündə və ya sürüşdürərkən dayanır; səhifə gizlidirsə də)
+  // Avtomatik keçid: siçan üstündə, barmaqla tutarkən, toxunuşdan dərhal sonra və gizli səhifədə dayanır
   useEffect(() => {
     if (!loop) return;
-    const id = setTimeout(() => {
-      if (!hover.current && !drag.current && document.visibilityState === "visible") step(1);
-      else setTick((t) => t + 1);
+    const id = setInterval(() => {
+      const el = box.current;
+      if (!el || hover.current || touching.current || mouse.current || document.visibilityState !== "visible") return;
+      if (Date.now() - lastUser.current < interval) return;
+      const i = Math.round(el.scrollLeft / width());
+      el.scrollTo({ left: (i + 1) * width(), behavior: "smooth" });
     }, interval);
-    return () => clearTimeout(id);
-  }, [pos, tick, loop, interval, step]);
+    return () => clearInterval(id);
+  }, [loop, interval]);
 
-  // Kənardakı klona çatanda hiss olunmadan əsl slayda tullanır
-  function onEnd(e: React.TransitionEvent) {
-    if (e.target !== track.current || !loop) return;
-    if (pos === n + 1 || pos === 0) {
-      const real = pos === 0 ? n : 1;
-      posRef.current = real;
-      setAnim(false);
-      setPos(real);
-    }
-  }
-
+  // Kompüterdə siçanla dartmaq
   function down(e: React.PointerEvent) {
-    if (!loop) return;
-    normalize();
-    drag.current = { x: e.clientX, dx: 0, moved: false };
-    moved.current = false;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.pointerType !== "mouse" || !loop || !box.current) return;
+    mouse.current = { x: e.clientX, left: box.current.scrollLeft, moved: false };
+    box.current.style.scrollSnapType = "none";
+    box.current.setPointerCapture(e.pointerId);
   }
   function move(e: React.PointerEvent) {
-    if (!drag.current || !track.current) return;
-    drag.current.dx = e.clientX - drag.current.x;
-    if (Math.abs(drag.current.dx) > 6) { drag.current.moved = true; moved.current = true; }
-    track.current.style.transition = "none";
-    track.current.style.transform = `translateX(calc(${baseOf(posRef.current)} + ${drag.current.dx}px))`;
+    if (!mouse.current || !box.current) return;
+    const dx = e.clientX - mouse.current.x;
+    if (Math.abs(dx) > 4) mouse.current.moved = true;
+    box.current.scrollLeft = mouse.current.left - dx;
   }
-  function up() {
-    if (!drag.current || !track.current) return;
-    const { dx } = drag.current;
-    drag.current = null;
-    const w = track.current.parentElement?.clientWidth ?? 600;
-    const d = Math.abs(dx) > Math.min(80, w * 0.12) ? (dx < 0 ? 1 : -1) : 0;
-    const next = Math.max(0, Math.min(n + 1, posRef.current + d));
-    // Mövqeyi birbaşa yazırıq: eyni slayda qayıdanda React yenidən çəkmir, köhnə sürüşmə izi qalmasın
-    track.current.style.transition = "";
-    track.current.style.transform = `translateX(${baseOf(next)})`;
-    posRef.current = next;
-    setAnim(true);
-    setPos(next);
+  function up(e: React.PointerEvent) {
+    const m = mouse.current;
+    const el = box.current;
+    if (!m || !el) return;
+    mouse.current = null;
+    lastUser.current = Date.now();
+    const dx = e.clientX - m.x;
+    const from = Math.round(m.left / width());
+    const d = Math.abs(dx) > Math.min(80, width() * 0.12) ? (dx < 0 ? 1 : -1) : 0;
+    el.style.scrollSnapType = "";
+    el.scrollTo({ left: (from + d) * width(), behavior: "smooth" });
   }
 
   if (!n) return null;
 
   return (
-    <section aria-roledescription="karusel" aria-label="Elanlar" className={cx("select-none", full && "hero-full")}>
+    <section aria-roledescription="karusel" aria-label="Elanlar" className="hero-full select-none">
       <div
-        className="relative overflow-hidden"
-        onMouseEnter={() => { hover.current = true; }}
-        onMouseLeave={() => { hover.current = false; setTick((t) => t + 1); }}
+        ref={box}
+        className="hero-scroller"
+        // Yalnız həqiqi siçan: telefonda toxunuş "hover" yaratmasın (yoxsa avtomatik keçid dayanardı)
+        onPointerEnter={(e) => { if (e.pointerType === "mouse") hover.current = true; }}
+        onPointerLeave={(e) => { if (e.pointerType === "mouse") hover.current = false; }}
+        onTouchStart={() => { touching.current = true; lastUser.current = Date.now(); }}
+        onTouchEnd={() => { touching.current = false; lastUser.current = Date.now(); }}
+        onTouchCancel={() => { touching.current = false; }}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
       >
-        <div
-          ref={track}
-          className={cx("flex touch-pan-y", anim ? "transition-transform duration-[900ms] ease-[cubic-bezier(.22,.8,.24,1)]" : "transition-none")}
-          style={{ transform: `translateX(${base})` }}
-          onTransitionEnd={onEnd}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-        >
-          {list.map((s, i) => (
-            <div
-              key={`${s.id}-${i}`}
-              className={cx("hero-slide", i === pos && "on", !anim && "no-anim")}
-              style={{ flex: `0 0 ${W}%` }}
-              aria-hidden={i !== pos}
-              onClick={() => { if (i !== pos && !moved.current) goTo(i); }}
-            >
-              <HeroSlideView s={s} />
-            </div>
-          ))}
-        </div>
+        {list.map((s, i) => (
+          <div key={`${s.id}-${i}`} className={cx("hero-slide", i === active && "on")} aria-hidden={i !== active}>
+            <HeroSlideView s={s} />
+          </div>
+        ))}
       </div>
     </section>
   );

@@ -7,6 +7,8 @@ import { cx, fmtDateTime, minutes, percent } from "@/lib/format";
 import { useTestRunner } from "@/components/TestTaker";
 import { BankRow, bankEntries, type TestPackageLite } from "@/components/content";
 import { Empty, ErrorBox, Icon, Modal, PageHeader, SkeletonList, Spinner, Tabs } from "@/components/ui";
+import type { MyAssignment } from "@/components/StudentAssignments";
+import { Countdown } from "@/components/HeroCarousel";
 
 interface Attempt {
   id: string;
@@ -47,9 +49,14 @@ export default function MyTestsPage() {
   const { data, loading, error, reload } = useFetch<Attempt[]>("/api/attempts");
   const [tab, setTab] = useState<"all" | "running" | "done">("all");
   const banks = useFetch<{ tests: TestPackageLite[] }>("/api/banks");
-  const { begin: run, starting, node } = useTestRunner(() => { reload(); banks.reload(); });
+  const tasks = useFetch<{ assignments: MyAssignment[] }>("/api/student/assignments");
+  const { begin: run, starting, node } = useTestRunner(() => { reload(); banks.reload(); tasks.reload(); });
   const topics = bankEntries(banks.data?.tests ?? []);
   const [history, setHistory] = useState<string | null>(null);
+  // Ən yaxın son tarixli tamamlanmamış tapşırıq – səhifənin ən yuxarısında
+  const nextTask = (tasks.data?.assignments ?? [])
+    .filter((a) => a.status === "pending" && a.active)
+    .sort((a, b) => +new Date(a.deadline) - +new Date(b.deadline))[0];
 
   const all = useMemo(() => data ?? [], [data]);
   // Bir paketin bütün cəhdləri bir kartda: kartda son nəticə, qalanları "Cəhdlər" pəncərəsində (müəllim görünüşündəki kimi)
@@ -73,6 +80,28 @@ export default function MyTestsPage() {
   return (
     <div className="page-narrow">
       <PageHeader title="Testlərim" subtitle="Bütün cəhdləriniz və nəticələriniz" />
+
+      {tasks.data && (nextTask ? (
+        <section className="mb-6 rounded-xl border border-[#f3c9d1] bg-[#fbe4e8] p-4 sm:p-5" aria-label="Tamamlanmamış tapşırıq">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-bad"><Icon name="clock" size={14} /> Tamamlanmamış tapşırıq</p>
+          <p className="mt-1 text-lg font-semibold">{nextTask.package.name}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {Math.min(nextTask.count, nextTask.minAttempts)}/{nextTask.minAttempts} edilib · {nextTask.teacher}
+            {nextTask.coinReward ? ` · bitirənə +${nextTask.coinReward} coin` : ""}
+          </p>
+          {nextTask.note && <p className="mt-1 text-sm">{nextTask.note}</p>}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <Countdown to={nextTask.deadline} className="today-cd" />
+            <button className="btn-primary" disabled={starting === nextTask.package.id} onClick={() => run({ id: nextTask.package.id, name: nextTask.package.name })}>
+              {starting === nextTask.package.id ? <Spinner /> : <Icon name="play" size={16} />} İşləməyə başla
+            </button>
+          </div>
+        </section>
+      ) : (
+        <p className="mb-6 flex items-center gap-2 rounded-xl border border-ok/25 bg-[#ddf3e8] px-4 py-3 text-sm font-semibold text-ok">
+          <Icon name="check" size={16} /> Bütün tapşırıqları tamamlamısınız
+        </p>
+      ))}
 
       {topics.length > 0 && (
         <section className="mb-6 space-y-3" aria-label="Mövzu testləri">
