@@ -33,7 +33,13 @@ interface ReviewAttempt {
   }[];
 }
 
-export default function AttemptReview({ id, back, viewer = "student" }: { id: string; back: string; viewer?: "student" | "teacher" }) {
+export default function AttemptReview({ id, back, viewer = "student", embedded = false, onlyWrong = false }: {
+  id: string; back: string; viewer?: "student" | "teacher";
+  /** Başqa səhifənin içində: başlıq və nəticə kartı göstərilmir */
+  embedded?: boolean;
+  /** Yalnız səhv və cavabsız suallar */
+  onlyWrong?: boolean;
+}) {
   const { user } = useAuth();
   const { data: a, loading, error, reload } = useFetch<ReviewAttempt>(`/api/attempts/${id}`);
   const cm = useFetch<{ comments: ReviewComment[]; canEdit: boolean; drafts: number; wrong: string[] }>(`/api/attempts/${id}/comments`);
@@ -166,8 +172,8 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
     return () => clearTimeout(t);
   }, [loaded]);
 
-  if (loading && !a) return <div className="page-narrow"><SkeletonList rows={4} /></div>;
-  if (error || !a) return <div className="page-narrow"><ErrorBox message={error ?? "Tapılmadı"} onRetry={reload} /></div>;
+  if (loading && !a) return <div className={embedded ? "py-2" : "page-narrow"}><SkeletonList rows={embedded ? 2 : 4} /></div>;
+  if (error || !a) return <div className={embedded ? "py-2" : "page-narrow"}><ErrorBox message={error ?? "Tapılmadı"} onRetry={reload} /></div>;
 
   const pct = percent(a.score, a.totalScore);
   const pending = a.answers.filter((x) => x.status === "PENDING").length;
@@ -177,7 +183,9 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
     ...(a.blanks ?? []).map((q) => ({
       id: `blank-${q.id}`, answer: "", isCorrect: false, status: "APPROVED" as const, teacherComment: null, overridden: false, question: q, blank: true,
     })),
-  ].sort((x, y) => x.question.order - y.question.order);
+  ]
+    .sort((x, y) => x.question.order - y.question.order)
+    .filter((r) => !onlyWrong || r.blank || (r.status !== "PENDING" && !r.isCorrect));
 
   const comments = cm.data?.comments ?? [];
   const isOwnerView = viewer === "student" && a.student.id === user?.id && !!a.finishedAt;
@@ -185,10 +193,10 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
   const side = canEdit || comments.length > 0;
 
   return (
-    <div className={cx(side ? "page" : "page-narrow", canEdit && drafts > 0 && "pb-24")}>
-      <PageHeader title={a.package.name} subtitle={a.finishedAt ? `Tamamlandı: ${fmtDateTime(a.finishedAt)}` : "Davam edir"} back={back} />
+    <div className={cx(embedded ? "pt-2" : side ? "page" : "page-narrow", canEdit && drafts > 0 && "pb-24")}>
+      {!embedded && <PageHeader title={a.package.name} subtitle={a.finishedAt ? `Tamamlandı: ${fmtDateTime(a.finishedAt)}` : "Davam edir"} back={back} />}
 
-      <section className={cx("card mb-6 p-5", side && "lg:mr-[316px]")}>
+      {!embedded && <section className={cx("card mb-6 p-5", side && "lg:mr-[316px]")}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Avatar src={a.student.photo} name={a.student.name} size={44} />
@@ -214,7 +222,7 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
         {pending > 0 && (
           <p className="mt-3 flex items-center gap-2 text-sm text-warn"><Icon name="clock" size={15} /> {pending} açıq sual müəllimin yoxlamasını gözləyir.</p>
         )}
-      </section>
+      </section>}
 
       <div className="space-y-4">
         {rows.map((r, i) => {
@@ -326,7 +334,11 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
             </div>
           );
         })}
-        {rows.length === 0 && <p className="text-center text-muted">Cavab qeyd olunmayıb.</p>}
+        {rows.length === 0 && (
+          onlyWrong
+            ? <p className="flex items-center justify-center gap-2 rounded-xl bg-[#ddf3e8] py-3 text-sm font-semibold text-ok"><Icon name="check" size={16} /> Bu cəhddə səhv yoxdur</p>
+            : <p className="text-center text-muted">Cavab qeyd olunmayıb.</p>
+        )}
       </div>
 
       {canEdit && drafts > 0 && (

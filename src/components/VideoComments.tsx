@@ -322,9 +322,7 @@ export function CommentThread({
 
       {loading ? (
         <Spinner className="text-brand" />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted">İlk şərhi siz yazın.</p>
-      ) : (
+      ) : items.length === 0 ? null : (
         <>
           <ul className="space-y-5">
             {items.map((c) => (
