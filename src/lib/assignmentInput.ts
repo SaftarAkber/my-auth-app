@@ -6,6 +6,7 @@ export async function cleanAssignmentInput(b: Record<string, unknown>, teacherId
   const out: {
     packageId?: string; minAttempts?: number; deadline?: Date; coinReward?: number | null; note?: string | null;
     groups?: { groupId: string; exempt: string[] }[];
+    individual?: boolean; students?: string[];
   } = {};
 
   if (!partial || b.packageId !== undefined) {
@@ -44,6 +45,13 @@ export async function cleanAssignmentInput(b: Record<string, unknown>, teacherId
     const members = await prisma.groupMember.findMany({ where: { groupId: { in: groups.map((g) => g.groupId) } }, select: { groupId: true, studentId: true } });
     const inGroup = new Set(members.map((m) => `${m.groupId}:${m.studentId}`));
     out.groups = groups.map((g) => ({ groupId: g.groupId, exempt: g.exempt.filter((s) => inGroup.has(`${g.groupId}:${s}`)) }));
+    // Tək-tək seçilmiş: seçilən tələbələr = qrup üzvləri − işarələnməyənlər (sonradan qoşulanlar daxil olmur)
+    out.individual = b.individual === true;
+    if (out.individual) {
+      const ex = new Set(out.groups.flatMap((g) => g.exempt));
+      out.students = [...new Set(members.map((m) => m.studentId).filter((s) => !ex.has(s)))];
+      if (!out.students.length) return { error: "Ən azı bir tələbə seçin" };
+    } else out.students = [];
   }
   return { data: out };
 }

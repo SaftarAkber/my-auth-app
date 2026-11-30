@@ -13,7 +13,14 @@ export async function GET() {
     if (!myGroups.length) return NextResponse.json({ assignments: [] });
 
     const list = await prisma.assignment.findMany({
-      where: { groups: { some: { groupId: { in: myGroups } } }, exempts: { none: { studentId: me } }, package: { deletedAt: null } },
+      where: {
+        package: { deletedAt: null },
+        OR: [
+          { individual: false, groups: { some: { groupId: { in: myGroups } } }, exempts: { none: { studentId: me } } },
+          // Tək-tək seçilmiş tapşırıq: yalnız seçilən tələbə görür
+          { individual: true, students: { some: { studentId: me } } },
+        ],
+      },
       select: { ...ASSIGNMENT_SELECT, teacher: { select: { name: true } }, rewards: { where: { studentId: me }, select: { coins: true } } },
       orderBy: { deadline: "asc" },
     });

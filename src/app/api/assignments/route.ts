@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
     if (groupId && !(await teacherOwnsGroup(auth.user.id, groupId))) return forbidden();
 
     const list = await prisma.assignment.findMany({
-      where: groupId ? { groups: { some: { groupId } }, package: { deletedAt: null } } : { teacherId: auth.user.id, package: { deletedAt: null } },
+      // Qrup səhifəsində tək-tək seçilmiş tapşırıqlar göstərilmir (onlar qrupa aid deyil)
+      where: groupId ? { groups: { some: { groupId } }, individual: false, package: { deletedAt: null } } : { teacherId: auth.user.id, package: { deletedAt: null } },
       select: ASSIGNMENT_SELECT,
       orderBy: { deadline: "desc" },
     });
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
       out.push({
         ...a,
         rows,
-        exempted: exempt.map((e) => e.student),
+        exempted: a.individual ? [] : exempt.map((e) => e.student),
         done: rows.filter((r) => r.status === "done").length,
         active: a.deadline.getTime() >= now,
       });
@@ -73,6 +74,8 @@ export async function POST(req: NextRequest) {
         note: d.note ?? null,
         groups: { create: d.groups!.map((g) => ({ groupId: g.groupId })) },
         exempts: { create: [...new Set(d.groups!.flatMap((g) => g.exempt))].map((studentId) => ({ studentId })) },
+        individual: !!d.individual,
+        students: { create: (d.students ?? []).map((studentId) => ({ studentId })) },
       },
       select: ASSIGNMENT_SELECT,
     });

@@ -13,23 +13,27 @@ export const ASSIGNMENT_SELECT = {
   package: { select: { id: true, name: true, isBank: true, isMonthly: true, deletedAt: true } },
   groups: { select: { groupId: true, group: { select: { id: true, name: true } } } },
   exempts: { select: { studentId: true } },
+  individual: true,
+  students: { select: { studentId: true } },
 } as const;
 
 export type AssignmentRow = {
   id: string; teacherId: string; packageId: string; minAttempts: number; deadline: Date; coinReward: number | null; createdAt: Date;
   groups: { groupId: string }[]; exempts: { studentId: string }[];
+  individual: boolean; students: { studentId: string }[];
 };
 
-/** Tapşırığın tələbələri: qrup üzvləri − azad edilənlər (silinmiş hesablar yox) */
+/** Tapşırığın tələbələri: qrup üzvləri − azad edilənlər; tək-tək tapşırıqda yalnız seçilənlər (silinmiş hesablar yox) */
 export async function assignmentStudents(a: AssignmentRow) {
   const members = await prisma.groupMember.findMany({
     where: { groupId: { in: a.groups.map((g) => g.groupId) }, student: { deletedAt: null } },
     select: { groupId: true, student: { select: { id: true, name: true, photo: true } } },
   });
   const exempt = new Set(a.exempts.map((e) => e.studentId));
+  const chosen = new Set(a.students.map((s) => s.studentId));
   const map = new Map<string, { id: string; name: string; photo: string | null; groupIds: string[] }>();
   for (const m of members) {
-    if (exempt.has(m.student.id)) continue;
+    if (a.individual ? !chosen.has(m.student.id) : exempt.has(m.student.id)) continue;
     const s = map.get(m.student.id) ?? { ...m.student, groupIds: [] };
     s.groupIds.push(m.groupId);
     map.set(m.student.id, s);
@@ -73,8 +77,10 @@ export async function settleAssignments(studentId: string, packageId: string) {
       packageId,
       coinReward: { gt: 0 },
       deadline: { gte: now },
-      groups: { some: { group: { members: { some: { studentId } } } } },
-      exempts: { none: { studentId } },
+      OR: [
+        { individual: false, groups: { some: { group: { members: { some: { studentId } } } } }, exempts: { none: { studentId } } },
+        { individual: true, students: { some: { studentId } } },
+      ],
       rewards: { none: { studentId } },
     },
     select: { ...ASSIGNMENT_SELECT },

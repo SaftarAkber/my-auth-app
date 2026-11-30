@@ -29,6 +29,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (d.groups) {
         await tx.assignmentGroup.deleteMany({ where: { assignmentId: id } });
         await tx.assignmentExempt.deleteMany({ where: { assignmentId: id } });
+        await tx.assignmentStudent.deleteMany({ where: { assignmentId: id } });
+        if (d.students?.length) await tx.assignmentStudent.createMany({ data: d.students.map((studentId) => ({ assignmentId: id, studentId })) });
         await tx.assignmentGroup.createMany({ data: d.groups.map((g) => ({ assignmentId: id, groupId: g.groupId })) });
         const ex = [...new Set(d.groups.flatMap((g) => g.exempt))];
         if (ex.length) await tx.assignmentExempt.createMany({ data: ex.map((studentId) => ({ assignmentId: id, studentId })) });
@@ -41,6 +43,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
           ...(d.deadline && { deadline: d.deadline }),
           ...(d.coinReward !== undefined && { coinReward: d.coinReward }),
           ...(d.note !== undefined && { note: d.note }),
+          ...(d.individual !== undefined && { individual: d.individual }),
           // Son tarix dəyişəndə xatırlatmalar yeni tarixə görə yenidən göndərilsin
           ...(deadlineChanged && { remind1dAt: null, remind3hAt: null }),
         },
