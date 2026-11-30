@@ -46,6 +46,7 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
   const confirm = useConfirm();
   const { data, loading, error, reload } = useFetch<{ assignments: Assignment[] }>(groupId ? `/api/assignments?groupId=${groupId}` : "/api/assignments");
   const [editing, setEditing] = useState<Assignment | "new" | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
   const [who, setWho] = useState<{ a: Assignment; student: Assignment["rows"][number]["student"] } | null>(null);
 
   async function remove(a: Assignment) {
@@ -63,6 +64,79 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
   if (error || !data) return <ErrorBox message={error ?? "Tapılmadı"} onRetry={reload} />;
   const list = data.assignments;
 
+  // Bir tapşırıq kartı (müəllimin baxdığı kimi: paket, şərt, son tarix, tələbələrin irəliləyişi)
+  const renderCard = (a: Assignment) => (
+    <article key={a.id} className={cx("card p-4 sm:p-5", !a.active && "opacity-90")}>
+      <header className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-bold [overflow-wrap:anywhere]">{a.package.name}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {a.package.isBank ? `Ən azı ${a.minAttempts} dəfə işləsin` : a.minAttempts > 1 ? `${a.minAttempts} dəfə bitirsin` : "Paketi bitirsin"}
+            {" · "}son tarix {fmtDateTime(a.deadline)}
+            {a.coinReward ? ` · bitirənə +${a.coinReward} coin` : ""}
+          </p>
+          {a.note && <p className="mt-1 whitespace-pre-wrap text-sm">{a.note}</p>}
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+            {a.active ? <Countdown to={a.deadline} /> : <span className="font-semibold text-muted">Bitib</span>}
+            <span className="text-muted">{a.done}/{a.rows.length} tələbə bitirib</span>
+            {(a.groups.length > 1 || !groupId) && <span className="badge-muted">{a.groups.map((g) => g.group.name).join(", ")}</span>}
+          </p>
+        </div>
+        <div className="flex gap-1">
+          <button className="btn-icon" onClick={() => setEditing(a)} aria-label="Redaktə et"><Icon name="edit" size={16} /></button>
+          <button className="btn-icon text-bad" onClick={() => remove(a)} aria-label="Sil"><Icon name="trash" size={16} /></button>
+        </div>
+      </header>
+      <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
+        {a.rows.map((r) => (
+          <li key={r.student.id}>
+            <button type="button" onClick={() => setWho({ a, student: r.student })} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-tint">
+              <Avatar src={r.student.photo} name={r.student.name} size={28} />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{r.student.name}</span>
+              <ProgressChip count={r.count} min={a.minAttempts} status={r.status} />
+            </button>
+          </li>
+        ))}
+        {a.rows.length === 0 && <li className="px-3 py-2 text-sm text-muted">{groupId ? "Bu qrupda tələbə yoxdur." : "Tələbə yoxdur."}</li>}
+      </ul>
+      {a.exempted.length > 0 && <p className="mt-2 text-xs text-muted">Azad edilib: {a.exempted.map((s) => s.name).join(", ")}</p>}
+    </article>
+  );
+
+  // Bütün tapşırıqlar səhifəsi: eyni qrupa 2+ tapşırıq verilibsə qrup "qovluq" kimi göstərilir (sayı ilə);
+  // qrupda tək tapşırıq və ya tək-tək seçilmiş tələbələrə verilən tapşırıq birbaşa görünür.
+  const individual = (a: Assignment) => a.exempts.length > 0;
+  const byGroup = new Map<string, { group: { id: string; name: string }; items: Assignment[] }>();
+  for (const a of list) {
+    if (individual(a)) continue;
+    for (const g of a.groups) {
+      const e = byGroup.get(g.groupId) ?? { group: g.group, items: [] };
+      e.items.push(a);
+      byGroup.set(g.groupId, e);
+    }
+  }
+  type Slot = { kind: "one"; a: Assignment } | { kind: "folder"; group: { id: string; name: string }; items: Assignment[]; active: number };
+  const layout: Slot[] = [];
+  const shown = new Set<string>();
+  for (const a of list) {
+    if (individual(a) || a.groups.every((g) => (byGroup.get(g.groupId)?.items.length ?? 0) < 2)) {
+      if (!shown.has(a.id)) { shown.add(a.id); layout.push({ kind: "one", a }); }
+      continue;
+    }
+    for (const g of a.groups) {
+      const e = byGroup.get(g.groupId);
+      if (!e || e.items.length < 2 || shown.has(`g${g.groupId}`)) continue;
+      shown.add(`g${g.groupId}`);
+      layout.push({ kind: "folder", group: e.group, items: e.items, active: e.items.filter((x) => x.active).length });
+    }
+    // Qrupların hamısında tək olan hissəsi (məs. ikinci qrupda yeganə tapşırıqdırsa) yenə də görünsün
+    if (a.groups.some((g) => (byGroup.get(g.groupId)?.items.length ?? 0) < 2) && !shown.has(a.id)) {
+      shown.add(a.id);
+      layout.push({ kind: "one", a });
+    }
+  }
+  const openFolder = folder ? byGroup.get(folder) : null;
+
   return (
     <div>
       <div className="mb-4 flex justify-end">
@@ -76,46 +150,39 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
         <Empty icon="file" title="Hələ tapşırıq yoxdur" text="Test paketi seçin və son tarix qoyun – tələbələr ana səhifədə görəcək." />
       ) : (
         <div className="space-y-4">
-          {list.map((a) => (
-            <article key={a.id} className={cx("card p-4 sm:p-5", !a.active && "opacity-90")}>
-              <header className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="break-words font-bold [overflow-wrap:anywhere]">{a.package.name}</p>
-                  <p className="mt-0.5 text-sm text-muted">
-                    {a.package.isBank ? `Ən azı ${a.minAttempts} dəfə işləsin` : a.minAttempts > 1 ? `${a.minAttempts} dəfə bitirsin` : "Paketi bitirsin"}
-                    {" · "}son tarix {fmtDateTime(a.deadline)}
-                    {a.coinReward ? ` · bitirənə +${a.coinReward} coin` : ""}
-                  </p>
-                  {a.note && <p className="mt-1 whitespace-pre-wrap text-sm">{a.note}</p>}
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                    {a.active ? <Countdown to={a.deadline} /> : <span className="font-semibold text-muted">Bitib</span>}
-                    <span className="text-muted">{a.done}/{a.rows.length} tələbə bitirib</span>
-                    {(a.groups.length > 1 || !groupId) && <span className="badge-muted">{a.groups.map((g) => g.group.name).join(", ")}</span>}
-                  </p>
-                </div>
-                <div className="flex gap-1">
-                  <button className="btn-icon" onClick={() => setEditing(a)} aria-label="Redaktə et"><Icon name="edit" size={16} /></button>
-                  <button className="btn-icon text-bad" onClick={() => remove(a)} aria-label="Sil"><Icon name="trash" size={16} /></button>
-                </div>
-              </header>
-              <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
-                {a.rows.map((r) => (
-                  <li key={r.student.id}>
-                    <button type="button" onClick={() => setWho({ a, student: r.student })} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-tint">
-                      <Avatar src={r.student.photo} name={r.student.name} size={28} />
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{r.student.name}</span>
-                      <ProgressChip count={r.count} min={a.minAttempts} status={r.status} />
-                    </button>
-                  </li>
-                ))}
-                {a.rows.length === 0 && <li className="px-3 py-2 text-sm text-muted">{groupId ? "Bu qrupda tələbə yoxdur." : "Tələbə yoxdur."}</li>}
-              </ul>
-              {a.exempted.length > 0 && <p className="mt-2 text-xs text-muted">Azad edilib: {a.exempted.map((s) => s.name).join(", ")}</p>}
-            </article>
-          ))}
+          {groupId
+            ? list.map(renderCard)
+            : layout.map((x) =>
+                x.kind === "one" ? (
+                  renderCard(x.a)
+                ) : (
+                  <button
+                    key={x.group.id}
+                    type="button"
+                    onClick={() => setFolder(x.group.id)}
+                    className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-line-strong sm:p-5"
+                  >
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-tint text-brand"><Icon name="users" size={20} /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{x.group.name}</span>
+                      <span className="mt-0.5 block text-sm text-muted">
+                        {x.items.length} tapşırıq
+                        {x.active > 0 ? ` · ${x.active} aktiv` : " · hamısı bitib"}
+                      </span>
+                    </span>
+                    <span className="rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white tabular-nums">{x.items.length}</span>
+                    <Icon name="right" size={18} className="shrink-0 text-muted" />
+                  </button>
+                ),
+              )}
         </div>
       )}
 
+      {openFolder && (
+        <Modal open onClose={() => setFolder(null)} title={`${openFolder.group.name} · ${openFolder.items.length} tapşırıq`} size="lg">
+          <div className="space-y-4">{openFolder.items.map(renderCard)}</div>
+        </Modal>
+      )}
       {editing && <AssignmentEditor groupId={groupId} initial={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {who && <StudentAttempts a={who.a} student={who.student} onClose={() => setWho(null)} />}
     </div>
