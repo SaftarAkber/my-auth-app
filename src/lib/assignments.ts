@@ -15,12 +15,14 @@ export const ASSIGNMENT_SELECT = {
   exempts: { select: { studentId: true } },
   individual: true,
   students: { select: { studentId: true } },
+  overrides: { select: { studentId: true, done: true } },
 } as const;
 
 export type AssignmentRow = {
   id: string; teacherId: string; packageId: string; minAttempts: number; deadline: Date; coinReward: number | null; createdAt: Date;
   groups: { groupId: string }[]; exempts: { studentId: string }[];
   individual: boolean; students: { studentId: string }[];
+  overrides?: { studentId: string; done: boolean }[];
 };
 
 /** Tapşırığın tələbələri: qrup üzvləri − azad edilənlər; tək-tək tapşırıqda yalnız seçilənlər (silinmiş hesablar yox) */
@@ -65,6 +67,16 @@ export async function countedAttempts(a: AssignmentRow, studentIds: string[]) {
 export type Status = "done" | "pending" | "overdue";
 export const statusOf = (count: number, min: number, deadline: Date, now = Date.now()): Status =>
   count >= min ? "done" : deadline.getTime() < now ? "overdue" : "pending";
+
+/** Tələbənin statusu: müəllim əl ilə "etdi/etmədi" qeyd edibsə – o, yoxsa cəhd sayına görə */
+export function statusFor(
+  a: { minAttempts: number; deadline: Date; overrides?: { studentId: string; done: boolean }[] },
+  studentId: string, count: number, now = Date.now(),
+): Status {
+  const o = a.overrides?.find((x) => x.studentId === studentId);
+  if (o) return o.done ? "done" : a.deadline.getTime() < now ? "overdue" : "pending";
+  return statusOf(count, a.minAttempts, a.deadline, now);
+}
 
 /**
  * Tələbə bu paketdə test bitirəndə çağırılır: vaxtı bitməmiş tapşırığı indi tamamlayıbsa və coin təyin olunubsa,

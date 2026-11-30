@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { forbidden, requireTeacher, serverError, teacherOwnsGroup } from "@/lib/guards";
-import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts, statusOf } from "@/lib/assignments";
+import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts, statusFor } from "@/lib/assignments";
 import { cleanAssignmentInput } from "@/lib/assignmentInput";
 import { fmtAz, later, sendPush } from "@/lib/push";
 
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
       const rows = students
         .map((s) => {
           const n = counted.get(s.id)?.length ?? 0;
-          return { student: { id: s.id, name: s.name, photo: s.photo }, count: n, status: statusOf(n, a.minAttempts, a.deadline, now) };
+          return { student: { id: s.id, name: s.name, photo: s.photo }, count: n, status: statusFor(a, s.id, n, now) };
         })
         .sort((x, y) => Number(x.status === "done") - Number(y.status === "done") || x.student.name.localeCompare(y.student.name, "az"));
       const exempt = await prisma.groupMember.findMany({
