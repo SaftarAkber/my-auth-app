@@ -105,7 +105,8 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
 
   // Bütün tapşırıqlar səhifəsi: eyni qrupa 2+ tapşırıq verilibsə qrup "qovluq" kimi göstərilir (sayı ilə);
   // qrupda tək tapşırıq və ya tək-tək seçilmiş tələbələrə verilən tapşırıq birbaşa görünür.
-  const individual = (a: Assignment) => a.exempts.length > 0;
+  // Tək-tək seçilmiş: qrupdan çıxarılanlar tapşırıq verilənlərdən çoxdur (bir-iki nəfəri azad etmək qrupa yığılmağa mane olmur)
+  const individual = (a: Assignment) => a.exempted.length > a.rows.length;
   const byGroup = new Map<string, { group: { id: string; name: string }; items: Assignment[] }>();
   for (const a of list) {
     if (individual(a)) continue;
