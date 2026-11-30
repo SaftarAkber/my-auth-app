@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { dayRange } from "@/lib/dateRange";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTeacher, serverError } from "@/lib/guards";
@@ -52,9 +53,12 @@ export async function GET(req: NextRequest) {
         topicId ? { topicTests: { some: { topicId } } } : {},
       ],
     };
+    // Tarix aralığı (başlanğıc–son); köhnə "period" linkləri də işləyir
     const days = PERIOD_DAYS[period];
+    const range = dayRange(sp.get("from"), sp.get("to"), sp.get("tz"));
+    if (!range.gte && days) range.gte = new Date(Date.now() - days * 86400e3);
     const where: Prisma.StudentAttemptWhereInput = {
-      finishedAt: { not: null, ...(days ? { gte: new Date(Date.now() - days * 86400e3) } : {}) },
+      finishedAt: { not: null, ...range },
       package: pkgWhere,
       ...(groups.length ? { student: { groupMembers: { some: { groupId: { in: groups } } } } } : {}),
       ...(q

@@ -36,13 +36,17 @@ Təhsil platforması (müəllim · tələbə · admin). İstinad: Notion (oxunaq
 - **Boş vəziyyət:** kiçik rəngli səhnə + başlıq + düymə. **Yüklənmə:** boz parıldayan bloklar.
 
 ## Quruluş (IA)
-- **Kompüter:** solda 248px yan panel (Notion), üstdə 56px zolaq (axtarış ortada, dil bayrağı, bildirişlər).
-  - Tələbə: Ana səhifə · Bildirişlər · **Qruplarım** (hər qrup ayrıca) · **Məşq** (Testlər, Tapşırıqlar, Nəticələrim) · **Kəşf et** (Müəllimlər, Videolar, Mağaza) · altda coin balansı və profil.
-  - Müəllim: **+ Yarat** · Ana səhifə · Bildirişlər · **Qruplar** · **Məzmun** (Mövzular, Test paketləri, Videolar) · **İzləmə** (Tələbələr, Nəticələr, Mağaza).
+- **Vahid navbar:** üzən şüşə zolaq (iPhone şüşəsi, 64px): yan panel düyməsi · loqo · axtarış (ortada; kliklənəndə bulanıqlıq azalır, fon açılır) · dil bayrağı · zəng (oxunmamış say qırmızı rəqəmlə).
+- **Kompüter:** solda 248px üzən şüşə yan panel; navbardakı düymə ilə açılıb-bağlanır (seçim yadda qalır), bağlananda məzmun tam enə açılır.
+  - Tələbə: Ana səhifə · **Qruplarım** (hər qrup ayrıca) · **Məşq** (Testlər, Tapşırıqlar, Nəticələrim) · **Kəşf et** (Müəllimlər, Videolar, Mağaza) · altda coin balansı və profil.
+  - Müəllim: **+ Yarat** · Ana səhifə · **Qruplar** · **Məzmun** (Mövzular, Test paketləri, Videolar) · **İzləmə** (Tələbələr, Tapşırıqlar, Nəticələr, Bildirilən suallar, Mağaza).
+  - Altda: coin (adi sətir kimi, sarı fon yoxdur) və ad; rol, ayarlar və çıxış profil səhifəsindədir.
   - Admin: Panel, İstifadəçilər, Məzmun, Karusel, Sancaqlar, Silinənlər, Sayt.
 - **Telefon:** altda 5 bölmə — tələbə: Ana · Qruplar · Məşq · Kəşf · Profil; müəllim: Ana · Qruplar · Məzmun · İzləmə · Profil.
-- **Tələbə ana səhifəsi:** salam → "Bu gün" (tapşırıq geri sayımı · yarımçıq test · aylıq sınaq) → karusel → qruplar → paylaşımlar; sağda son bildirişlər və müəllimlər.
-- **Müəllim ana səhifəsi:** salam → 4 göstərici → diqqət tələb edən müraciətlər → son nəticələr.
+- **Ana səhifə (hər iki rol):** salam yoxdur; yuxarıda tam enli, kənarsız karusel.
+- **Tələbə ana səhifəsi:** karusel → "Bu gün" (tapşırıq geri sayımı · yarımçıq test · aylıq sınaq) → karusel → qruplar → paylaşımlar; sağda son bildirişlər və müəllimlər.
+- **Müəllim ana səhifəsi:** karusel → 4 göstərici → Müraciətlər → son nəticələr.
+- **Profil:** başlıq qutusu (fon, şəkil, ad) kənardan-kənara, boşluqsuz.
 
 ## Qaydalar
 - Biznes məntiqi (kim nəyi görür, testlər, banklar, aylıq sınaq, coin, analiz) dizayn dəyişikliyində toxunulmur.

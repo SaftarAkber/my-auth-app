@@ -606,22 +606,39 @@ main > * {
 .hero-cd-done { display: inline-block; border-radius: 99px; background: #b4433b; color: #fff; padding: .4em 1em; font-weight: 900; }
 
 /* ───────────── Notion üslubu qabıq: yan panel + üst zolaq + telefon alt menyusu ───────────── */
-.side { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 248px; display: none; flex-direction: column; gap: 2px; padding: 14px 10px 12px; background: rgb(247 247 245); border-right: 1px solid rgb(var(--line)); }
+/* Yan panel: üzən şüşə panel, navbarın altında; bağlananda sola gizlənir */
+.side { position: fixed; top: 86px; bottom: 12px; left: 12px; z-index: 40; width: 248px; display: none; flex-direction: column; gap: 2px; padding: 12px 10px; border-radius: 18px; background: rgb(255 255 255 / .62); border: 1px solid rgb(255 255 255 / .75); box-shadow: 0 10px 34px -18px rgb(15 23 42 / .25), inset 0 1px 0 rgb(255 255 255 / .9); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); transition: transform .32s cubic-bezier(.22,.8,.24,1), opacity .25s; }
 @media (min-width: 1024px) { .side { display: flex; } }
+.side.shut { transform: translateX(calc(-100% - 24px)); opacity: 0; pointer-events: none; }
+.shell-main { transition: padding-left .32s cubic-bezier(.22,.8,.24,1); }
+@media (min-width: 1024px) { .shell-main { padding-left: 272px; } .shell-main.wide { padding-left: 0; } }
 .side-sec { padding: 14px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: rgb(138 143 152); text-transform: uppercase; }
-.side-it { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; font-size: 14px; font-weight: 500; color: rgb(55 53 47); text-align: left; transition: background-color .12s, color .12s; }
+.side-it { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; font-size: 14.5px; font-weight: 500; color: rgb(55 53 47); text-align: left; transition: background-color .12s, color .12s; }
 .side-it svg { color: rgb(var(--muted)); flex: none; }
 .side-it:hover { background: rgb(0 0 0 / .045); }
 .side-it.on { background: rgb(0 0 0 / .065); color: rgb(var(--ink)); }
 .side-it.on svg { color: rgb(var(--brand)); }
 .side-dot { width: 8px; height: 8px; border-radius: 3px; flex: none; margin: 0 5px; }
 .side-badge { flex: none; min-width: 18px; border-radius: 99px; background: rgb(var(--bad)); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; padding: 0 6px; }
-.topbar-n { position: sticky; top: 0; z-index: 35; display: flex; height: 56px; align-items: center; gap: 12px; padding: 0 20px; background: rgb(var(--surface) / .86); border-bottom: 1px solid rgb(var(--line)); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-@media (max-width: 639px) { .topbar-n { padding: 0 12px; } }
-.bar-ib { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 8px; color: rgb(var(--muted)); transition: background-color .12s, color .12s; }
-.bar-ib:hover, .bar-ib.on { background: rgb(var(--surface-2)); color: rgb(var(--ink)); }
-.nsearch { display: flex; width: 100%; height: 36px; align-items: center; gap: 8px; border-radius: 8px; border: 1px solid rgb(var(--line)); background: rgb(247 247 245); padding: 0 8px 0 12px; transition: border-color .15s, box-shadow .15s, background-color .15s; }
-.nsearch:focus-within { background: rgb(var(--surface)); border-color: rgb(var(--brand) / .5); box-shadow: 0 0 0 3px rgb(var(--brand) / .12); }
+/* Vahid navbar: iPhone şüşəsi kimi üzən zolaq (loqo, axtarış, dil, bildirişlər) */
+.topbar-g { position: sticky; top: 10px; z-index: 45; margin: 10px 12px 0; display: flex; height: 64px; align-items: center; gap: 14px; padding: 0 14px; border-radius: 18px; background: rgb(255 255 255 / .55); border: 1px solid rgb(255 255 255 / .75); box-shadow: 0 10px 34px -16px rgb(15 23 42 / .28), inset 0 1px 0 rgb(255 255 255 / .9); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); }
+@media (max-width: 639px) { .topbar-g { top: 8px; margin: 8px 8px 0; height: 58px; gap: 8px; padding: 0 8px 0 10px; border-radius: 16px; } }
+.bar-ib { position: relative; display: grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: 12px; color: rgb(var(--ink) / .8); transition: background-color .12s, color .12s; }
+.bar-ib:hover, .bar-ib.on { background: rgb(255 255 255 / .7); color: rgb(var(--ink)); }
+@media (max-width: 639px) { .bar-ib { width: 40px; height: 40px; } }
+.bar-side { display: none; }
+@media (min-width: 1024px) { .bar-side { display: grid; } }
+.bar-count { position: absolute; top: 3px; right: 1px; min-width: 19px; height: 19px; border-radius: 99px; background: rgb(var(--bad)); color: #fff; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; padding: 0 5px; box-shadow: 0 0 0 2px rgb(255 255 255 / .9); }
+/* Axtarış: şüşə; kliklənəndə bulanıqlıq azalır, fon açılır – yazı oxunaqlı olur */
+.nsearch { display: flex; width: 100%; height: 44px; align-items: center; gap: 10px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .8); background: rgb(255 255 255 / .45); padding: 0 10px 0 14px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); transition: border-color .15s, box-shadow .15s, background-color .2s, backdrop-filter .2s; }
+.nsearch:focus-within { background: rgb(255 255 255 / .82); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border-color: rgb(var(--brand) / .45); box-shadow: 0 0 0 3px rgb(var(--brand) / .12); }
+@media (max-width: 639px) { .nsearch { height: 40px; padding: 0 8px 0 11px; } }
+/* Navbarın öz şüşəsi içində ikinci bulanıqlıq işləmir – nəticələr pəncərəsi demək olar ki, tam ağ olur */
+.topbar-g .search-pop { background: rgb(255 255 255 / .98); }
+/* Tam enli karusel: kənarsız, künc yoxdur */
+.hero-full .hero-slide { padding: 0; opacity: 1; transform: none; }
+.hero-full .hero-card { border-radius: 0; aspect-ratio: 16 / 6; max-height: 70vh; }
+@media (max-width: 639px) { .hero-full .hero-card { aspect-ratio: 4 / 3; border-radius: 0; } }
 .mob-nav { position: fixed; inset: auto 0 0 0; z-index: 50; display: flex; justify-content: space-around; border-top: 1px solid rgb(var(--line)); background: rgb(var(--surface) / .95); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
 .mob-it { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; font-size: 11px; font-weight: 500; color: rgb(var(--muted)); }
 .mob-it.on { color: rgb(var(--brand)); }

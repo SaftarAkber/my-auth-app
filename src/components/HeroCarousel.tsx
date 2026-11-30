@@ -225,7 +225,7 @@ export function HeroSlideView({ s }: { s: HeroSlideData }) {
 }
 
 /* ───── Karusel: sonsuz dövr, qonşu slaydların kənarı görünür, barmaqla/siçanla sürüşür ───── */
-export default function HeroCarousel({ slides, interval = 3000 }: { slides: HeroSlideData[]; interval?: number }) {
+export default function HeroCarousel({ slides, interval = 3000, full = false }: { slides: HeroSlideData[]; interval?: number; full?: boolean }) {
   const n = slides.length;
   const loop = n > 1;
   const list = loop ? [slides[n - 1], ...slides, slides[0]] : slides;
@@ -237,7 +237,8 @@ export default function HeroCarousel({ slides, interval = 3000 }: { slides: Hero
   const moved = useRef(false);
   const [tick, setTick] = useState(0);
 
-  const W = 88; // aktiv slaydın eni (%), qalan 12% qonşulara
+  // aktiv slaydın eni (%): adi rejimdə qalan 12% qonşulara, tam enli rejimdə kənarsız
+  const W = full ? 100 : 88;
   const baseOf = (p: number) => `calc(${-p * W}% + ${(100 - W) / 2}%)`;
   const base = baseOf(pos);
   const posRef = useRef(pos);
@@ -330,7 +331,7 @@ export default function HeroCarousel({ slides, interval = 3000 }: { slides: Hero
   if (!n) return null;
 
   return (
-    <section aria-roledescription="karusel" aria-label="Elanlar" className="select-none">
+    <section aria-roledescription="karusel" aria-label="Elanlar" className={cx("select-none", full && "hero-full")}>
       <div
         className="relative overflow-hidden"
         onMouseEnter={() => { hover.current = true; }}

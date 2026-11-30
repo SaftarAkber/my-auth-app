@@ -112,6 +112,25 @@ export default function TestTaker({
   const questions = useMemo(() => [...data.questions].sort((a, b) => a.order - b.order), [data.questions]);
   const [answers, setAnswers] = useState<Record<string, string>>(() => data.answers ?? {});
   const [index, setIndex] = useState(0);
+  // Sualdakı səhvi müəllimə bildirmək (test zamanı)
+  const [reportFor, setReportFor] = useState<string | null>(null);
+  const [reportText, setReportText] = useState("");
+  const [reported, setReported] = useState<Set<string>>(new Set());
+  const [reporting, setReporting] = useState(false);
+  async function sendReport(qid: string) {
+    setReporting(true);
+    try {
+      await api(`/api/questions/${qid}/report`, { body: { attemptId: data.attemptId, text: reportText } });
+      setReported((s) => new Set(s).add(qid));
+      setReportFor(null);
+      setReportText("");
+      toast.success("Müəllimə bildirildi");
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setReporting(false);
+    }
+  }
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
 
@@ -300,8 +319,29 @@ export default function TestTaker({
         <div className="card animate-fade-up p-5 sm:p-7" key={q.id}>
           <div className="mb-4 flex items-center justify-between">
             <span className="badge-brand">Sual {index + 1} / {questions.length}</span>
-            <span className="badge-muted">{q.type === "MULTIPLE_CHOICE" ? "Test" : "Açıq sual"}</span>
+            <span className="flex items-center gap-2">
+              <button
+                type="button"
+                className={cx("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition", reported.has(q.id) ? "text-ok" : "text-muted hover:bg-surface-2 hover:text-bad")}
+                onClick={() => { setReportFor(reportFor === q.id ? null : q.id); setReportText(""); }}
+                disabled={reported.has(q.id)}
+                title="Sualda səhv varsa müəllimə bildir"
+              >
+                <Icon name={reported.has(q.id) ? "check" : "flag"} size={13} /> {reported.has(q.id) ? "Bildirildi" : "Bildir"}
+              </button>
+              <span className="badge-muted">{q.type === "MULTIPLE_CHOICE" ? "Test" : "Açıq sual"}</span>
+            </span>
           </div>
+          {reportFor === q.id && (
+            <div className="mb-4 rounded-xl border border-line bg-surface-2 p-3">
+              <p className="mb-2 text-sm font-semibold">Sualda nə səhvdir?</p>
+              <textarea className="input min-h-[72px] bg-surface" maxLength={1000} value={reportText} onChange={(e) => setReportText(e.target.value)} placeholder="Məsələn: düzgün variant yoxdur, mətn natamamdır (istəyə bağlı)" />
+              <div className="mt-2 flex justify-end gap-2">
+                <button type="button" className="btn-ghost btn-sm" onClick={() => setReportFor(null)}>Ləğv et</button>
+                <button type="button" className="btn-primary btn-sm" disabled={reporting} onClick={() => sendReport(q.id)}>{reporting ? <Spinner /> : <Icon name="send" size={14} />} Göndər</button>
+              </div>
+            </div>
+          )}
           <h2 className="whitespace-pre-wrap break-words text-lg font-bold leading-relaxed sm:text-xl">{q.text}</h2>
           <QuestionImage src={q.imageUrl} />
 

@@ -33,11 +33,14 @@ export const drawTotal = (p: Pick<BankPkg, "drawEasy" | "drawMedium" | "drawHard
  * Son sıra qarışdırılır: səviyyələr nömrələr üzrə dağınıq düşür (1-ci sual çətin də ola bilər).
  */
 export async function drawBankQuestions(pkg: BankPkg, studentId: string): Promise<string[]> {
-  const [questions, past] = await Promise.all([
+  const [questions, past, copies] = await Promise.all([
     prisma.question.findMany({ where: { packageId: pkg.id, isActive: true }, select: { id: true, difficulty: true } }),
     prisma.studentAttempt.findMany({ where: { packageId: pkg.id, studentId }, select: { questionIds: true } }),
+    prisma.question.findMany({ where: { packageId: pkg.id, sourceId: { not: null } }, select: { id: true, sourceId: true } }),
   ]);
-  const seen = new Set(past.flatMap((p) => p.questionIds));
+  // Redaktə olunmuş sualın köhnə nüsxəsini görən tələbə canlı sualı da görmüş sayılır
+  const src = new Map(copies.map((c) => [c.id, c.sourceId!]));
+  const seen = new Set(past.flatMap((p) => p.questionIds.map((id) => src.get(id) ?? id)));
   const used = new Set<string>();
   const take = (pool: string[], n: number) => {
     if (n <= 0) return [];

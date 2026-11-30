@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { cleanDifficulty, cleanQuestionImage } from "@/lib/questionImage";
+import { snapshotBeforeEdit } from "@/lib/questionHistory";
 import { forbidden, notFound, requireTeacher, serverError, teacherOwnsTestPackage } from "@/lib/guards";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -32,6 +33,10 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       return NextResponse.json({ error: "Ən çoxu 5 variant (A–E) ola bilər" }, { status: 400 });
     }
 
+    // Keçmiş nəticələr köhnə məzmunla qalsın (bitmiş cəhdlər arxiv nüsxəsinə keçir)
+    const cur = await prisma.question.findUnique({ where: { id } });
+    if (cur) await snapshotBeforeEdit(cur, { text, type, options, correctAnswer, imageUrl });
+
     const question = await prisma.question.update({
       where: { id },
       data: {
@@ -46,6 +51,11 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         ...(difficulty !== undefined && { difficulty: cleanDifficulty(difficulty) }),
       },
     });
+
+    // Sual düzəldildi: bu sual barədə açıq bildirişlər bağlanır
+    if (text !== undefined || options !== undefined || correctAnswer !== undefined || imageUrl !== undefined || type !== undefined) {
+      await prisma.questionReport.updateMany({ where: { questionId: id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+    }
 
     return NextResponse.json({ question });
   } catch (error) {

@@ -125,9 +125,9 @@ function Search({ t }: { t: (k: DictKey) => string }) {
   const showRecent = open && !ready && recent.length > 0;
 
   return (
-    <div ref={box} className="relative w-full max-w-[480px]" role="search">
+    <div ref={box} className="relative w-full max-w-[560px]" role="search">
         <div className="nsearch">
-          <Icon name="search" size={15} className="shrink-0 text-muted" />
+          <Icon name="search" size={18} className="shrink-0 text-muted" />
           <input
             ref={input}
             value={q}
@@ -143,7 +143,7 @@ function Search({ t }: { t: (k: DictKey) => string }) {
             aria-label={t("search")}
             autoComplete="off"
             enterKeyHint="search"
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] font-semibold text-ink placeholder:font-medium placeholder:text-muted/80 focus:outline-none focus:ring-0"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] font-medium text-ink placeholder:font-normal placeholder:text-muted/80 focus:outline-none focus:ring-0"
           />
           {q ? (
             <button
@@ -243,7 +243,7 @@ function SideLink({ l, active, onClick }: { l: Link_; active: boolean; onClick?:
 }
 
 export default function AppShell({ role, children }: { role: ShellRole; children: React.ReactNode }) {
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const search = typeof window !== "undefined" ? window.location.search : "";
@@ -259,6 +259,17 @@ export default function AppShell({ role, children }: { role: ShellRole; children
   const [tasks, setTasks] = useState(0);
   const [groups, setGroups] = useState<SideGroup[]>([]);
   const [notes, setNotes] = useState<Notice[]>([]);
+  const [reports, setReports] = useState(0);
+  // Yan panel açıq/bağlı (kompüterdə), seçim yadda saxlanılır
+  const [shut, setShut] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    try { setShut(localStorage.getItem("side-shut") === "1"); } catch { /* yaddaş bağlıdır */ }
+  }, []);
+  const toggleSide = () => setShut((v) => {
+    try { localStorage.setItem("side-shut", v ? "0" : "1"); } catch { /* yaddaş bağlıdır */ }
+    return !v;
+  });
   const langBox = useRef<HTMLDivElement>(null);
   const createBox = useRef<HTMLDivElement>(null);
 
@@ -282,6 +293,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
   useEffect(() => {
     if (user?.role !== "TEACHER") return;
     api<{ count: number }>("/api/teacher/requests/count").then((d) => setPending(d.count)).catch(() => {});
+    api<{ open: number }>("/api/teacher/reports?count=1").then((d) => setReports(d.open)).catch(() => {});
   }, [user, pathname]);
 
   // Yan paneldəki qruplar (tələbə: üzv olduğu, müəllim: öz qrupları) və açıq tapşırıq sayı
@@ -340,7 +352,6 @@ export default function AppShell({ role, children }: { role: ShellRole; children
     return (l.match ?? [path]).some((m) => (l.exact ? pathname === m : pathname === m || pathname.startsWith(m + "/")));
   };
   const me = `/u/${user.id}`;
-  const notifLink: Link_ = { href: "#", label: t("notifications"), icon: "bell", badge: unread.length };
 
   /* ───── Yan panelin quruluşu (rol üzrə) ───── */
   const sections: Section[] =
@@ -381,7 +392,9 @@ export default function AppShell({ role, children }: { role: ShellRole; children
               title: "İzləmə",
               items: [
                 { href: "/teacher/students", label: t("students"), icon: "grad", match: ["/teacher/students", "/teacher/requests"], badge: pending },
+                { href: "/teacher/assignments", label: t("tasks"), icon: "checklist" },
                 { href: "/teacher/results", label: "Nəticələr", icon: "chart", match: ["/teacher/results", "/teacher/attempts"] },
+                { href: "/teacher/reports", label: "Bildirilən suallar", icon: "flag", badge: reports },
                 { href: "/teacher/market", label: t("shop"), icon: "bag" },
               ],
             },
@@ -403,7 +416,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
   const CREATE: Link_[] = [
     { href: "/teacher/tests", label: "Test paketi", icon: "file" },
     { href: me, label: "Paylaşım", icon: "message" },
-    { href: "/teacher/groups", label: "Tapşırıq (qrupda)", icon: "checklist" },
+    { href: "/teacher/assignments/new", label: "Tapşırıq", icon: "checklist" },
     { href: "/teacher/lessons", label: "Video", icon: "video" },
     { href: "/teacher/topics", label: "Mövzu", icon: "book" },
     { href: "/teacher/groups", label: "Qrup", icon: "users" },
@@ -424,7 +437,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
             { href: "/teacher", label: t("home"), icon: "home", exact: true },
             { href: "/teacher/groups", label: t("groups"), icon: "users" },
             { href: "#", label: "Məzmun", icon: "book", sheet: [...sections[2].items, ...CREATE.slice(1, 2)] },
-            { href: "#", label: "İzləmə", icon: "chart", sheet: sections[3].items, badge: pending },
+            { href: "#", label: "İzləmə", icon: "chart", sheet: sections[3].items, badge: pending + reports },
             { href: me, label: t("profile"), icon: "user", exact: true },
           ]
         : [
@@ -432,7 +445,6 @@ export default function AppShell({ role, children }: { role: ShellRole; children
             { href: "#", label: "Daha çox", icon: "menu", sheet: sections[0].items.slice(4) },
           ];
 
-  const roleLabel = user.role === "TEACHER" ? "Müəllim" : user.role === "ADMIN" ? "Admin" : "Tələbə";
 
   const langMenu = (
     <div className="relative" ref={langBox}>
@@ -459,14 +471,30 @@ export default function AppShell({ role, children }: { role: ShellRole; children
   );
 
   return (
-    <div className="min-h-screen lg:pl-[248px]">
-      {/* ───── Yan panel (kompüter) ───── */}
-      <aside className="side" aria-label="Əsas menyu">
-        <Link href={HOME[user.role]} className="flex items-center gap-2.5 px-2 pb-3 pt-1" aria-label={BRAND}>
-          <LogoMark size={30} />
-          <span className="text-[17px] font-bold tracking-tight text-brand">{BRAND}</span>
+    <div className="min-h-screen">
+      {/* ───── Vahid navbar: loqo, axtarış, dil, bildirişlər ───── */}
+      <header className="topbar-g">
+        <button type="button" className="bar-ib bar-side" onClick={toggleSide} aria-label={shut ? "Menyunu aç" : "Menyunu bağla"} title={shut ? "Menyunu aç" : "Menyunu bağla"} aria-expanded={!shut}>
+          <Icon name="sidebar" size={22} />
+        </button>
+        <Link href={HOME[user.role]} className="flex shrink-0 items-center gap-2.5" aria-label={BRAND}>
+          <LogoMark size={34} />
+          <span className="hidden text-lg font-bold tracking-tight text-brand md:inline">{BRAND}</span>
         </Link>
+        <div className="flex min-w-0 flex-1 justify-center"><Search t={t} /></div>
+        <div className="flex shrink-0 items-center gap-1">
+          {langMenu}
+          {user.role !== "ADMIN" && (
+            <button type="button" className="bar-ib" aria-label={`${t("notifications")}${unread.length ? ` (${unread.length})` : ""}`} title={t("notifications")} onClick={openNotes}>
+              <Icon name="bell" size={22} />
+              {unread.length > 0 && <span className="bar-count">{unread.length > 99 ? "99+" : unread.length}</span>}
+            </button>
+          )}
+        </div>
+      </header>
 
+      {/* ───── Yan panel (kompüter, açılıb-bağlanır) ───── */}
+      <aside className={cx("side", shut && "shut")} aria-label="Əsas menyu" aria-hidden={shut || undefined}>
         {user.role === "TEACHER" && (
           <div className="relative mb-2" ref={createBox}>
             <button type="button" className="btn-primary w-full" aria-expanded={createOpen} onClick={() => setCreateOpen((v) => !v)}>
@@ -488,10 +516,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
           {sections.map((sec, si) => (
             <div key={si} className="flex flex-col gap-0.5">
               {sec.title && <p className="side-sec">{sec.title}</p>}
-              {si === 0 && user.role !== "ADMIN" && sec.items.map((l) => <SideLink key={l.href} l={l} active={isActive(l)} />)}
-              {si === 0 && user.role !== "ADMIN" && <SideLink l={notifLink} active={notesOpen} onClick={openNotes} />}
-              {si === 0 && user.role === "ADMIN" && sec.items.map((l) => <SideLink key={l.href} l={l} active={isActive(l)} />)}
-              {si > 0 && sec.items.map((l) => <SideLink key={l.href + l.label} l={l} active={isActive(l)} />)}
+              {sec.items.map((l) => <SideLink key={l.href + l.label} l={l} active={isActive(l)} />)}
               {sec.groups?.map((g) => (
                 <Link key={g.id} href={g.href} className={cx("side-it", pathname.startsWith(g.href) && "on")} title={g.name}>
                   <span className="side-dot" style={{ background: dotOf(g.id) }} />
@@ -503,50 +528,21 @@ export default function AppShell({ role, children }: { role: ShellRole; children
           ))}
         </nav>
 
-        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+        <div className="flex flex-col gap-0.5 border-t border-line pt-2">
           {user.role !== "ADMIN" && (
-            <Link href={`${me}?tab=coins`} className="flex items-center gap-3 rounded-xl bg-[#fbf3d0] px-3 py-2.5 transition hover:brightness-[.98]">
+            <Link href={`${me}?tab=coins`} className={cx("side-it", pathname === me && search.includes("tab=coins") && "on")}>
               <span className="coin-ic" />
-              <span className="leading-tight">
-                <b className="block text-[15px] tabular-nums">{user.coinBalance.toLocaleString("az-AZ")} coin</b>
-                <span className="text-xs text-muted">Balansım</span>
-              </span>
+              <span className="tabular-nums">{user.coinBalance.toLocaleString("az-AZ")} coin</span>
             </Link>
           )}
-          <div className="flex items-center gap-1">
-            <Link href={me} className={cx("side-it flex-1 !py-1.5", pathname === me && "on")}>
-              <Avatar src={user.photo} name={user.name} size={28} />
-              <span className="min-w-0 leading-tight">
-                <span className="block truncate text-sm font-medium">{user.name}</span>
-                <span className="block text-xs text-muted">{roleLabel}</span>
-              </span>
-            </Link>
-            <Link href={`${me}?tab=settings`} className="btn-icon" aria-label="Tənzimləmələr" title="Tənzimləmələr"><Icon name="settings" size={17} /></Link>
-            <button type="button" className="btn-icon" aria-label={t("logout")} title={t("logout")} onClick={logout}><Icon name="logout" size={17} /></button>
-          </div>
+          <Link href={me} className={cx("side-it", pathname === me && !search.includes("tab=coins") && "on")}>
+            <Avatar src={user.photo} name={user.name} size={26} />
+            <span className="min-w-0 flex-1 truncate">{user.name}</span>
+          </Link>
         </div>
       </aside>
 
-      {/* ───── Üst zolaq: axtarış, dil, bildirişlər ───── */}
-      <header className="topbar-n">
-        <Link href={HOME[user.role]} className="flex items-center gap-2 lg:hidden" aria-label={BRAND}>
-          <LogoMark size={30} />
-          <span className="hidden text-base font-bold text-brand min-[400px]:inline">{BRAND}</span>
-        </Link>
-        <div className="hidden flex-1 justify-center md:flex"><Search t={t} /></div>
-        <div className="ml-auto flex items-center gap-1 md:ml-0">
-          {langMenu}
-          {user.role !== "ADMIN" && (
-            <button type="button" className="bar-ib relative" aria-label={t("notifications")} title={t("notifications")} onClick={openNotes}>
-              <Icon name="bell" size={19} />
-              {unread.length > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" />}
-            </button>
-          )}
-        </div>
-      </header>
-      <div className="sticky top-14 z-30 border-b border-line bg-surface/90 px-3 py-2 backdrop-blur md:hidden"><Search t={t} /></div>
-
-      <main className="relative z-10 min-w-0 pb-24 lg:pb-0">{children}</main>
+      <main className={cx("shell-main relative z-10 min-w-0 pb-24 lg:pb-0", shut && "wide")}>{children}</main>
 
       {/* ───── Telefon: alt menyu ───── */}
       <nav className="mob-nav lg:hidden" aria-label="Alt menyu">

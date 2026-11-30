@@ -41,7 +41,7 @@ export async function GET(_: NextRequest, { params }: Ctx) {
       select: {
         id: true, score: true, studentId: true,
         student: { select: { id: true, name: true, photo: true, deletedAt: true } },
-        answers: { select: { questionId: true, isCorrect: true, status: true } },
+        answers: { select: { questionId: true, isCorrect: true, status: true, question: { select: { sourceId: true } } } },
       },
     });
 
@@ -55,7 +55,8 @@ export async function GET(_: NextRequest, { params }: Ctx) {
 
     const rows = [...best.values()]
       .map((a) => {
-        const byQ = new Map(a.answers.map((x) => [x.questionId, x]));
+        // Redaktədən əvvəlki nüsxəyə verilmiş cavab canlı sualın sütununa düşür
+        const byQ = new Map(a.answers.map((x) => [x.question.sourceId ?? x.questionId, x]));
         // true = düzgün, false = yanlış, null = cavabsız, "pending" = yoxlanılır
         const cells = pkg.questions.map((q) => {
           const x = byQ.get(q.id);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, errMsg, useFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -18,16 +19,17 @@ interface ReviewAttempt {
   rewardGranted: boolean;
   rewardCoins: number;
   student: { id: string; name: string; photo: string | null };
-  package: { id: string; name: string; group: { id: string; name: string } | null };
+  package: { id: string; name: string; collectionId: string | null; group: { id: string; name: string } | null };
   numbers?: Record<string, number>;
-  blanks?: { id: string; text: string; type: "MULTIPLE_CHOICE" | "OPEN_ENDED"; options: string[] | null; correctAnswer: string | null; imageUrl?: string | null; order: number }[];
+  blanks?: { id: string; text: string; type: "MULTIPLE_CHOICE" | "OPEN_ENDED"; options: string[] | null; correctAnswer: string | null; imageUrl?: string | null; order: number; sourceId?: string | null }[];
   answers: {
     id: string;
     answer: string;
     isCorrect: boolean | null;
     status: "PENDING" | "APPROVED" | "REJECTED";
     teacherComment: string | null;
-    question: { id: string; text: string; type: "MULTIPLE_CHOICE" | "OPEN_ENDED"; options: string[] | null; correctAnswer: string | null; imageUrl?: string | null; order: number };
+    overridden?: boolean;
+    question: { id: string; text: string; type: "MULTIPLE_CHOICE" | "OPEN_ENDED"; options: string[] | null; correctAnswer: string | null; imageUrl?: string | null; order: number; sourceId?: string | null };
   }[];
 }
 
@@ -113,6 +115,40 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
     }
   }
 
+  // Müəllim: sualı əl ilə düzgün say / geri al (bal yenidən hesablanır)
+  const [busyQ, setBusyQ] = useState<string | null>(null);
+  async function override(questionId: string, correct: boolean) {
+    setBusyQ(questionId);
+    try {
+      await api(`/api/attempts/${id}/override`, { method: "POST", body: { questionId, correct } });
+      toast.success(correct ? "Düzgün sayıldı, nəticə yeniləndi" : "Geri alındı, nəticə yeniləndi");
+      reload();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusyQ(null);
+    }
+  }
+
+  // Tələbə: sualdakı səhvi müəllimə bildir
+  const [report, setReport] = useState<{ questionId: string; n: number } | null>(null);
+  const [reportText, setReportText] = useState("");
+  const [reporting, setReporting] = useState(false);
+  async function sendReport() {
+    if (!report) return;
+    setReporting(true);
+    try {
+      await api(`/api/questions/${report.questionId}/report`, { method: "POST", body: { attemptId: id, text: reportText } });
+      toast.success("Müəllimə bildirildi");
+      setReport(null);
+      setReportText("");
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setReporting(false);
+    }
+  }
+
   // Nəticə cədvəlindən gələndə (?q=<sual ID>) kitabça həmin sualda açılır və sual qısa müddət vurğulanır
   const [lit, setLit] = useState<string | null>(null);
   const loaded = !!a;
@@ -139,11 +175,12 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
   const rows = [
     ...a.answers.map((r) => ({ ...r, blank: false })),
     ...(a.blanks ?? []).map((q) => ({
-      id: `blank-${q.id}`, answer: "", isCorrect: false, status: "APPROVED" as const, teacherComment: null, question: q, blank: true,
+      id: `blank-${q.id}`, answer: "", isCorrect: false, status: "APPROVED" as const, teacherComment: null, overridden: false, question: q, blank: true,
     })),
   ].sort((x, y) => x.question.order - y.question.order);
 
   const comments = cm.data?.comments ?? [];
+  const isOwnerView = viewer === "student" && a.student.id === user?.id && !!a.finishedAt;
   // Şərh sütunu: müəllimə həmişə, tələbəyə şərh varsa
   const side = canEdit || comments.length > 0;
 
@@ -204,6 +241,7 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
                 {state === "pending" && <span className="badge-warn"><Icon name="clock" size={12} /> Yoxlanılır</span>}
                 {state === "blank" && <span className="badge-muted">Cavab verilməyib</span>}
               </div>
+              {r.overridden && <p className="-mt-1 mb-2 text-xs font-semibold text-ok">Müəllim bu sualı düzgün sayıb</p>}
               <p className="whitespace-pre-wrap break-words font-semibold">{q.text}</p>
               <QuestionImage src={q.imageUrl} />
 
@@ -237,6 +275,32 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
                 <div className="mt-3 rounded-xl bg-surface-2 p-3.5 text-sm">
                   <p className="mb-1 text-xs font-semibold uppercase text-muted">{viewer === "student" && a.student.id === user?.id ? "Sizin cavab" : "Cavab"}</p>
                   <p className="whitespace-pre-wrap break-words">{r.blank ? "Cavab verilməyib" : r.answer}</p>
+                </div>
+              )}
+
+              {/* Əməliyyatlar: tələbə – səhv bildir; müəllim – paketdə redaktə, düzgün say */}
+              {(isOwnerView || canEdit) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                  {isOwnerView && (
+                    <button type="button" className="btn-ghost btn-sm text-muted" onClick={() => setReport({ questionId: q.id, n: a.numbers?.[q.id] ?? i + 1 })}>
+                      <Icon name="flag" size={14} /> Səhv bildir
+                    </button>
+                  )}
+                  {canEdit && a.package.collectionId && (
+                    <Link href={`/teacher/tests/${a.package.collectionId}/${a.package.id}?q=${q.sourceId ?? q.id}`} className="btn-secondary btn-sm">
+                      <Icon name="edit" size={14} /> Paketdə redaktə et
+                    </Link>
+                  )}
+                  {canEdit && q.type === "MULTIPLE_CHOICE" && (state === "bad" || state === "blank") && (
+                    <button type="button" className="btn-secondary btn-sm" disabled={busyQ === q.id} onClick={() => override(q.id, true)}>
+                      {busyQ === q.id ? <Spinner /> : <Icon name="check" size={14} />} Düzgün say
+                    </button>
+                  )}
+                  {canEdit && r.overridden && (
+                    <button type="button" className="btn-ghost btn-sm text-muted" disabled={busyQ === q.id} onClick={() => override(q.id, false)}>
+                      {busyQ === q.id ? <Spinner /> : <Icon name="x" size={14} />} Geri al
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -275,6 +339,21 @@ export default function AttemptReview({ id, back, viewer = "student" }: { id: st
           </div>
         </div>
       )}
+
+      <Modal
+        open={!!report}
+        onClose={() => setReport(null)}
+        title={report ? `Sual ${report.n}: səhvi bildir` : ""}
+        size="sm"
+        footer={
+          <button className="btn-primary w-full" disabled={reporting} onClick={sendReport}>
+            {reporting ? <Spinner /> : <Icon name="send" size={16} />} Müəllimə göndər
+          </button>
+        }
+      >
+        <p className="mb-2 text-sm text-muted">Sualda nə səhvdir? Məsələn: düzgün cavab yanlış göstərilib, variantlar təkrarlanır, şəkil görünmür.</p>
+        <textarea className="input min-h-[96px]" maxLength={1000} value={reportText} onChange={(e) => setReportText(e.target.value)} placeholder="Qısa yazın (istəyə bağlı)" />
+      </Modal>
 
       <Modal
         open={!!leaveTo}
