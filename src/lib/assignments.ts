@@ -43,23 +43,66 @@ export async function assignmentStudents(a: AssignmentRow) {
   return [...map.values()];
 }
 
-/** Tapşırığa sayılan cəhdlər (tələbə üzrə) */
+type Counted = { id: string; score: number | null; totalScore: number | null; finishedAt: Date };
+
+/**
+ * Tapşırığa sayılan cəhdlər (tələbə üzrə).
+ * Tələbənin eyni paketdən bir neçə açıq tapşırığı varsa, hər cəhd son tarixi ən yaxın olan, hələ bitməmiş tapşırığa yazılır
+ * (bir test iki tapşırığa birdən sayılmır). O tapşırıq dolubsa və ya vaxtı keçibsə – növbətiyə keçir.
+ */
 export async function countedAttempts(a: AssignmentRow, studentIds: string[]) {
-  if (!studentIds.length) return new Map<string, { id: string; score: number | null; totalScore: number | null; finishedAt: Date }[]>();
-  const rows = await prisma.studentAttempt.findMany({
+  const out = new Map<string, Counted[]>();
+  if (!studentIds.length) return out;
+  const ids = [...new Set(studentIds)];
+
+  // Eyni paketin bu tələbələrə aid ola biləcək bütün tapşırıqları
+  const siblings = await prisma.assignment.findMany({
     where: {
       packageId: a.packageId,
-      studentId: { in: studentIds },
-      startedAt: { gte: a.createdAt },
-      finishedAt: { not: null, lte: a.deadline },
+      OR: [
+        { individual: false, groups: { some: { group: { members: { some: { studentId: { in: ids } } } } } } },
+        { individual: true, students: { some: { studentId: { in: ids } } } },
+      ],
     },
-    select: { id: true, studentId: true, score: true, totalScore: true, finishedAt: true, _count: { select: { answers: true } } },
+    select: {
+      id: true, createdAt: true, deadline: true, minAttempts: true, individual: true,
+      groups: { select: { groupId: true } }, exempts: { select: { studentId: true } },
+      students: { select: { studentId: true } }, overrides: { select: { studentId: true, done: true } },
+    },
+  });
+  const all = siblings.some((x) => x.id === a.id) ? siblings : [...siblings, { ...a, overrides: a.overrides ?? [] }];
+  const groupIds = [...new Set(all.flatMap((x) => x.groups.map((g) => g.groupId)))];
+  const members = await prisma.groupMember.findMany({ where: { studentId: { in: ids }, groupId: { in: groupIds } }, select: { studentId: true, groupId: true } });
+  const inGroup = new Set(members.map((m) => `${m.groupId}:${m.studentId}`));
+  const belongs = (x: (typeof all)[number], sid: string) =>
+    x.id === a.id ||
+    (x.individual
+      ? x.students.some((s) => s.studentId === sid)
+      : !x.exempts.some((e) => e.studentId === sid) && x.groups.some((g) => inGroup.has(`${g.groupId}:${sid}`)));
+
+  const from = new Date(Math.min(...all.map((x) => x.createdAt.getTime())));
+  const to = new Date(Math.max(...all.map((x) => x.deadline.getTime())));
+  const rows = await prisma.studentAttempt.findMany({
+    where: { packageId: a.packageId, studentId: { in: ids }, startedAt: { gte: from }, finishedAt: { not: null, lte: to } },
+    select: { id: true, studentId: true, score: true, totalScore: true, startedAt: true, finishedAt: true, _count: { select: { answers: true } } },
     orderBy: { finishedAt: "asc" },
   });
-  const out = new Map<string, { id: string; score: number | null; totalScore: number | null; finishedAt: Date }[]>();
-  for (const r of rows) {
-    if (!countsForRanking(r._count.answers, r.totalScore)) continue;
-    out.set(r.studentId, [...(out.get(r.studentId) ?? []), { id: r.id, score: r.score, totalScore: r.totalScore, finishedAt: r.finishedAt! }]);
+
+  for (const sid of ids) {
+    const mine = all
+      .filter((x) => belongs(x, sid))
+      .sort((p, q) => p.deadline.getTime() - q.deadline.getTime() || p.createdAt.getTime() - q.createdAt.getTime());
+    const got = new Map<string, Counted[]>(mine.map((x) => [x.id, []]));
+    const full = (x: (typeof mine)[number]) =>
+      got.get(x.id)!.length >= x.minAttempts || !!x.overrides.find((o) => o.studentId === sid)?.done;
+    for (const r of rows) {
+      if (r.studentId !== sid || !countsForRanking(r._count.answers, r.totalScore)) continue;
+      const ok = mine.filter((x) => x.createdAt <= r.startedAt && r.finishedAt! <= x.deadline);
+      const target = ok.find((x) => !full(x)) ?? ok[0];
+      if (target) got.get(target.id)!.push({ id: r.id, score: r.score, totalScore: r.totalScore, finishedAt: r.finishedAt! });
+    }
+    const list = got.get(a.id) ?? [];
+    if (list.length) out.set(sid, list);
   }
   return out;
 }
