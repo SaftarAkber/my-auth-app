@@ -627,6 +627,23 @@ export function ImageUpload({
 }
 
 /* ───────────────────────── Modal / Confirm / Toast ───────────────────────── */
+/**
+ * Səhifənin sürüşməsini kilidləyir (pəncərə, test, şəkil baxışı açıq olanda).
+ * Sayğacla işləyir: üst-üstə açılan pəncərələr bağlananda kilid yalnız sonuncu bağlananda açılır –
+ * əvvəl iç-içə pəncərələrdən sonra səhifə sürüşməz qalırdı.
+ */
+let scrollLocks = 0;
+export function lockScroll() {
+  if (scrollLocks++ === 0) document.body.style.overflow = "hidden";
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    scrollLocks = Math.max(0, scrollLocks - 1);
+    if (scrollLocks === 0) document.body.style.overflow = "";
+  };
+}
+
 export function Modal({
   open, onClose, title, children, footer, size = "md",
 }: {
@@ -644,13 +661,10 @@ export function Modal({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+  // Kilid yalnız açılış/bağlanışda (hər yenidən çəkilişdə yox)
+  useEffect(() => (open ? lockScroll() : undefined), [open]);
 
   if (!open || typeof document === "undefined") return null;
   const width = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" }[size];

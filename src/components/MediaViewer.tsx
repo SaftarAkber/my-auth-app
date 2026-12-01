@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx, youtubeId } from "@/lib/format";
-import { Icon } from "@/components/ui";
+import { Icon, lockScroll } from "@/components/ui";
 
 /*
  * Şəkil və video baxış pəncərəsi (ekranın ortasında, telefona uyğun):
@@ -44,10 +44,9 @@ export default function MediaViewer({ items, start = 0, onClose, light = false }
       else if (e.key === "ArrowLeft" && many && item?.type === "image") go(-1);
     };
     document.addEventListener("keydown", key);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", key); document.body.style.overflow = prev; };
+    return () => document.removeEventListener("keydown", key);
   }, [go, many, onClose, item?.type]);
+  useEffect(() => lockScroll(), []);
 
   if (!item || typeof document === "undefined") return null;
 

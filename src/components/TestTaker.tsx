@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { cx, fmtClock, percent } from "@/lib/format";
-import { Icon, ProgressBar, Spinner, useConfirm, useToast } from "@/components/ui";
+import { Icon, ProgressBar, Spinner, lockScroll, useConfirm, useToast } from "@/components/ui";
 import QuestionImage from "@/components/QuestionImage";
 
 export interface TakeQuestion {
@@ -425,13 +425,7 @@ export default function TestTaker({
 }
 
 function Overlay({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  useEffect(() => lockScroll(), []);
   // Portal: səhifənin içində yox, ən üst qatda açılır ki, yuxarı panel və alt menyu testin üstünü örtməsin
   if (typeof document === "undefined") return null;
   return createPortal(<div className="fixed inset-0 z-[400] flex h-[100dvh] flex-col bg-bg">{children}</div>, document.body);
