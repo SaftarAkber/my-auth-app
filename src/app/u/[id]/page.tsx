@@ -9,6 +9,7 @@ import { cx, fmtDateTime, percent } from "@/lib/format";
 import { ContactCard, PasswordCard, ProfileEditor } from "@/components/settings";
 import { PushCard } from "@/components/PushNotifications";
 import StudentAssignments from "@/components/StudentAssignments";
+import AssignmentCalendar from "@/components/AssignmentCalendar";
 import { CoverArt, COVER_BOX } from "@/components/covers";
 import { PostCard, VideoPackageBlock, type PostLite, type VideoLite } from "@/components/content";
 import { SubjectBadges } from "@/components/Subjects";
@@ -109,6 +110,8 @@ function ProfileInner() {
   if (isOwn && me?.role === "STUDENT") tabs.push({ id: "tasks", label: "Tapşırıqlar", own: true });
   // Müəllim tələbənin öz testlərindəki keçmişini görür (hər cəhddə hansı sual səhvdir)
   if (!isOwn && me?.role === "TEACHER" && user.role === "STUDENT") tabs.push({ id: "history", label: "Test keçmişi" });
+  // Tapşırıq təqvimi: tələbənin özü və müəllimi görür (digər tələbələr yox)
+  if (!isOwn && me?.role === "TEACHER" && user.role === "STUDENT") tabs.push({ id: "tasks", label: "Tapşırıqlar" });
   if (isOwn && me?.role !== "ADMIN") tabs.push({ id: "coins", label: "Coin tarixçəsi", own: true });
   if (isOwn) tabs.push({ id: "settings", label: "Tənzimləmələr", own: true });
 
@@ -250,7 +253,12 @@ function ProfileInner() {
       )}
 
       {tab === "results" && <ResultsTab />}
-      {tab === "tasks" && <div className="max-w-3xl"><StudentAssignments /></div>}
+      {tab === "tasks" && (
+        <div className="space-y-6">
+          <AssignmentCalendar studentId={user.id} />
+          {isOwn && <div className="max-w-3xl"><StudentAssignments /></div>}
+        </div>
+      )}
       {tab === "history" && <HistoryTab studentId={user.id} />}
       {tab === "coins" && <CoinsTab />}
       {tab === "settings" && (
