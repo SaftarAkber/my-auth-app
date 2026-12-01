@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { forbidden, requireTeacher, serverError, teacherOwnsGroup } from "@/lib/guards";
-import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts, statusOf } from "@/lib/assignments";
+import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts, statusFor } from "@/lib/assignments";
 import { cleanAssignmentInput } from "@/lib/assignmentInput";
 import { fmtAz, later, sendPush } from "@/lib/push";
 
@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
     if (groupId && !(await teacherOwnsGroup(auth.user.id, groupId))) return forbidden();
 
     const list = await prisma.assignment.findMany({
-      where: groupId ? { groups: { some: { groupId } }, package: { deletedAt: null } } : { teacherId: auth.user.id, package: { deletedAt: null } },
+      // Qrup səhifəsində tək-tək seçilmiş tapşırıqlar göstərilmir (onlar qrupa aid deyil)
+      where: groupId ? { groups: { some: { groupId } }, individual: false, package: { deletedAt: null } } : { teacherId: auth.user.id, package: { deletedAt: null } },
       select: ASSIGNMENT_SELECT,
       orderBy: { deadline: "desc" },
     });
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
       const rows = students
         .map((s) => {
           const n = counted.get(s.id)?.length ?? 0;
-          return { student: { id: s.id, name: s.name, photo: s.photo }, count: n, status: statusOf(n, a.minAttempts, a.deadline, now) };
+          return { student: { id: s.id, name: s.name, photo: s.photo }, count: n, status: statusFor(a, s.id, n, now) };
         })
         .sort((x, y) => Number(x.status === "done") - Number(y.status === "done") || x.student.name.localeCompare(y.student.name, "az"));
       const exempt = await prisma.groupMember.findMany({
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
       out.push({
         ...a,
         rows,
-        exempted: exempt.map((e) => e.student),
+        exempted: a.individual ? [] : exempt.map((e) => e.student),
         done: rows.filter((r) => r.status === "done").length,
         active: a.deadline.getTime() >= now,
       });
@@ -73,6 +74,8 @@ export async function POST(req: NextRequest) {
         note: d.note ?? null,
         groups: { create: d.groups!.map((g) => ({ groupId: g.groupId })) },
         exempts: { create: [...new Set(d.groups!.flatMap((g) => g.exempt))].map((studentId) => ({ studentId })) },
+        individual: !!d.individual,
+        students: { create: (d.students ?? []).map((studentId) => ({ studentId })) },
       },
       select: ASSIGNMENT_SELECT,
     });

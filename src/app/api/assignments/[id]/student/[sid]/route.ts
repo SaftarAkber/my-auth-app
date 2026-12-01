@@ -24,3 +24,31 @@ export async function GET(_: NextRequest, { params }: Ctx) {
     return serverError(error);
   }
 }
+
+/**
+ * Müəllim: tələbəni bu tapşırıqda əl ilə "etdi" (done: true) və ya "etmədi" (done: false) kimi qeyd edir;
+ * done: null – qeyd silinir, status yenə cəhdlərə görə hesablanır. Coin avtomatik verilmir.
+ */
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+  try {
+    const auth = await requireTeacher();
+    if ("response" in auth) return auth.response;
+    const { id, sid } = await params;
+    const a = await prisma.assignment.findUnique({ where: { id }, select: { teacherId: true } });
+    if (!a) return notFound();
+    if (a.teacherId !== auth.user.id) return forbidden();
+    const { done } = await req.json().catch(() => ({}));
+    if (done === null) {
+      await prisma.assignmentOverride.deleteMany({ where: { assignmentId: id, studentId: sid } });
+    } else if (typeof done === "boolean") {
+      await prisma.assignmentOverride.upsert({
+        where: { assignmentId_studentId: { assignmentId: id, studentId: sid } },
+        create: { assignmentId: id, studentId: sid, done },
+        update: { done },
+      });
+    } else return NextResponse.json({ error: "done true/false/null olmalıdır" }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return serverError(error);
+  }
+}

@@ -19,6 +19,7 @@ interface Assignment {
   package: { id: string; name: string; isBank: boolean };
   groups: { groupId: string; group: { id: string; name: string } }[];
   exempts: { studentId: string }[];
+  individual?: boolean;
   rows: { student: { id: string; name: string; photo: string | null }; count: number; status: Status }[];
   exempted: { id: string; name: string }[];
   done: number;
@@ -79,6 +80,7 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             {a.active ? <Countdown to={a.deadline} /> : <span className="font-semibold text-muted">Bitib</span>}
             <span className="text-muted">{a.done}/{a.rows.length} tələbə bitirib</span>
+            {a.individual && <span className="badge-info">Seçilmiş tələbələr</span>}
             {(a.groups.length > 1 || !groupId) && <span className="badge-muted">{a.groups.map((g) => g.group.name).join(", ")}</span>}
           </p>
         </div>
@@ -105,8 +107,8 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
 
   // Bütün tapşırıqlar səhifəsi: eyni qrupa 2+ tapşırıq verilibsə qrup "qovluq" kimi göstərilir (sayı ilə);
   // qrupda tək tapşırıq və ya tək-tək seçilmiş tələbələrə verilən tapşırıq birbaşa görünür.
-  // Tək-tək seçilmiş: qrupdan çıxarılanlar tapşırıq verilənlərdən çoxdur (bir-iki nəfəri azad etmək qrupa yığılmağa mane olmur)
-  const individual = (a: Assignment) => a.exempted.length > a.rows.length;
+  // Tək-tək seçilmiş tələbələrə verilən tapşırıq qrup qovluğuna düşmür (azad edilənli qrup tapşırığı isə qrupdadır)
+  const individual = (a: Assignment) => !!a.individual;
   const byGroup = new Map<string, { group: { id: string; name: string }; items: Assignment[] }>();
   for (const a of list) {
     if (individual(a)) continue;
@@ -249,7 +251,9 @@ export function AssignmentEditor({ groupId, initial, onClose, onSaved, asPage }:
   const [note, setNote] = useState(initial?.note ?? "");
   const [picked, setPicked] = useState<string[]>(initial ? initial.groups.map((g) => g.groupId) : groupId ? [groupId] : []);
   // Qrup üzrə rejim: bütün qrup (istəyə görə azad edilənlərlə) və ya yalnız seçilmiş tələbələr
-  const [mode, setMode] = useState<Record<string, "all" | "pick">>({});
+  const [mode, setMode] = useState<Record<string, "all" | "pick">>(() =>
+    initial?.individual ? Object.fromEntries(initial.groups.map((g) => [g.groupId, "pick" as const])) : {},
+  );
   const [openKind, setOpenKind] = useState<"exempt" | "pick">("exempt");
   const [exempt, setExempt] = useState<Set<string>>(new Set(initial?.exempts.map((e) => e.studentId) ?? []));
   const [members, setMembers] = useState<Record<string, Member[]>>({});
@@ -307,6 +311,8 @@ export function AssignmentEditor({ groupId, initial, onClose, onSaved, asPage }:
         deadline: new Date(deadline).toISOString(),
         coinReward: coin.trim() ? Number(coin) : null,
         note,
+        // Hər hansı qrupda "Tək-tək seç" seçilibsə – tapşırıq qrupa yox, seçilən tələbələrə aiddir
+        individual: picked.some((g) => mode[g] === "pick"),
         groups: picked.map((g) => ({ groupId: g, exempt: (members[g] ?? []).filter((m) => exempt.has(m.id)).map((m) => m.id).concat(
           // açılmamış qrupun əvvəlki azad edilənləri saxlanılsın
           !members[g] && initial ? initial.exempts.map((e) => e.studentId) : [],

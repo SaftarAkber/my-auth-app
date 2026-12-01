@@ -35,6 +35,8 @@ model User {
   videos           Video[]
   attempts         StudentAttempt[]
   questionReports  QuestionReport[]
+  assignmentPicks  AssignmentStudent[]
+  assignmentMarks  AssignmentOverride[]
   groupPosts       GroupPost[]
   videoComments    VideoComment[]
   videoViews       VideoView[]
@@ -739,6 +741,10 @@ model Assignment {
   package     TestPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
   groups      AssignmentGroup[]
   exempts     AssignmentExempt[]
+  // Tək-tək seçilmiş tələbələrə verilən tapşırıq: qrupa aid sayılmır, yalnız seçilənlər görür
+  individual  Boolean  @default(false)
+  students    AssignmentStudent[]
+  overrides   AssignmentOverride[]
   rewards     AssignmentReward[]
 
   @@index([teacherId])
@@ -821,4 +827,30 @@ model QuestionReport {
   @@index([packageId])
   @@index([questionId])
   @@map("question_reports")
+}
+
+// Tək-tək seçilmiş tapşırığın tələbələri (sonradan qrupa qoşulanlar bu tapşırığı almır)
+model AssignmentStudent {
+  assignmentId String
+  studentId    String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([assignmentId, studentId])
+  @@index([studentId])
+  @@map("assignment_students")
+}
+
+// Müəllimin əl ilə qeydi: tələbə tapşırığı "etmiş" və ya "etməmiş" sayılsın (cəhd sayından asılı olmayaraq)
+model AssignmentOverride {
+  assignmentId String
+  studentId    String
+  done         Boolean
+  createdAt    DateTime   @default(now())
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([assignmentId, studentId])
+  @@index([studentId])
+  @@map("assignment_overrides")
 }
