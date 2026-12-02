@@ -7,6 +7,7 @@ import { api, errMsg, useFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { cx, fmtDateTime, percent } from "@/lib/format";
 import { Avatar, ErrorBox, Icon, Modal, PageHeader, ProgressBar, SkeletonList, Spinner, useConfirm, useToast } from "@/components/ui";
+import { ShareButton } from "@/components/SharedQuestions";
 import QuestionImage from "@/components/QuestionImage";
 import QuestionComments, { type ReviewComment } from "@/components/ReviewComments";
 
@@ -244,6 +245,9 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
             >
               <div className="mb-2 flex items-center justify-between gap-3">
                 <span className="text-xs font-bold uppercase tracking-wide text-muted">Sual {a.numbers?.[q.id] ?? i + 1}</span>
+                {a.finishedAt && (viewer === "teacher" || a.student.id === user?.id) && (
+                  <ShareButton questionId={q.id} attemptId={a.id} className="ml-auto" />
+                )}
                 {state === "ok" && <span className="badge-ok"><Icon name="check" size={12} /> Düzgün</span>}
                 {state === "bad" && <span className="badge-bad"><Icon name="x" size={12} /> Yanlış</span>}
                 {state === "pending" && <span className="badge-warn"><Icon name="clock" size={12} /> Yoxlanılır</span>}

@@ -55,6 +55,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       const n = attempts.length;
       const avg = n ? Math.round(attempts.reduce((s, t) => s + percent(t.score, t.totalScore), 0) / n) : null;
       const o = a.overrides.find((x) => x.studentId === id);
+      const groupId = a.groups.find((g) => myGroups.includes(g.groupId))?.groupId ?? null;
       items.push({
         id: a.id,
         package: { id: a.package.id, name: a.package.name, isBank: a.package.isBank },
@@ -69,6 +70,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         avg,
         status: statusFor(a, id, n, now),
         override: o ? o.done : null,
+        href: groupId ? `/student/groups/${groupId}?tab=tests&pkg=${a.package.id}` : "/student/my-tests",
         attempts: attempts.map((t) => ({ id: t.id, score: t.score, totalScore: t.totalScore, finishedAt: t.finishedAt })),
       });
     }

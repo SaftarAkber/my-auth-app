@@ -109,6 +109,9 @@ export async function finishAttempt(attemptId: string, incoming: Record<string, 
 
   const questions = await attemptQuestions(attempt);
   const merged = { ...draftOf(attempt.draft), ...(incoming ?? {}) };
+  // Bankda "təkrar işlə": əvvəlki cəhddə cavablanmış suallar olduğu kimi qalır
+  const locked = await import("./retakes").then((m) => m.lockedAnswers(attemptId));
+  if (locked) for (const [qid, l] of Object.entries(locked)) merged[qid] = l.answer;
 
   let correct = 0;
   const answerData = questions.flatMap((q) => {

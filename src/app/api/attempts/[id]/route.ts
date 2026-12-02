@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { closeExpiredAttempts, finishAttempt, isExpired } from "@/lib/attempts";
 import { forbidden, notFound, serverError, teacherOwnsTestPackage, unauthorized } from "@/lib/guards";
+import { lockedAnswers } from "@/lib/retakes";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -66,6 +67,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       ? attempt.questionIds.includes(questionId)
       : !!(await prisma.question.findFirst({ where: { id: questionId, packageId: attempt.packageId, isActive: true }, select: { id: true } }));
     if (!belongs) return NextResponse.json({ error: "Sual bu testdə deyil" }, { status: 400 });
+    if ((await lockedAnswers(id))?.[questionId]) {
+      return NextResponse.json({ error: "Bu suala əvvəl cavab vermisiniz, dəyişmək olmaz" }, { status: 409 });
+    }
 
     // Yalnız bir açar yenilənir (eyni anda gələn sorğular bir-birini silmir)
     if (answer.trim()) {

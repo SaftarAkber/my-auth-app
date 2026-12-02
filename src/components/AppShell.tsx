@@ -415,6 +415,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
                 { href: "/teacher/assignments", label: t("tasks"), icon: "checklist" },
                 { href: "/teacher/results", label: "Nəticələr", icon: "chart", match: ["/teacher/results", "/teacher/attempts"] },
                 { href: "/teacher/reports", label: "Bildirilən suallar", icon: "flag", badge: reports },
+                { href: "/teacher/pinned", label: "Saxlanmış suallar", icon: "pin" },
                 { href: "/teacher/market", label: t("shop"), icon: "bag" },
               ],
             },

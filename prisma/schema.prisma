@@ -39,6 +39,7 @@ model User {
   assignmentMarks  AssignmentOverride[]
   retakes          TestRetake[]
   pinnedQuestions  PinnedQuestion[]
+  sharedQuestions  SharedQuestion[]
   groupPosts       GroupPost[]
   videoComments    VideoComment[]
   videoViews       VideoView[]
@@ -79,6 +80,7 @@ model OtpCode {
 
 model Group {
   id          String   @id @default(cuid())
+  shared      SharedQuestion[]
   name        String
   description String?
   schedule    String?
@@ -443,6 +445,7 @@ model Question {
   reviewComments ReviewComment[]
   reports        QuestionReport[]
   pins           PinnedQuestion[]
+  shares         SharedQuestion[]
 }
 
 model StudentAttempt {
@@ -868,6 +871,8 @@ model TestRetake {
   createdAt DateTime    @default(now())
   usedAt    DateTime?
   attemptId String?
+  /// Sual bankı: davam etdiriləcək cəhd (cavablanmışlar kilidli qalır, yalnız boşlar yazılır)
+  sourceAttemptId String?
   package   TestPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
   student   User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
@@ -887,4 +892,22 @@ model PinnedQuestion {
   @@id([studentId, questionId])
   @@index([studentId, createdAt])
   @@map("pinned_questions")
+}
+
+/// Qrupun "Aktiv baxılan suallar" paneli: dərs zamanı hamının birlikdə baxması üçün göndərilən suallar
+model SharedQuestion {
+  id         String   @id @default(cuid())
+  groupId    String
+  questionId String
+  userId     String
+  /// Göndərənin cəhdi (cavabı göstərmək üçün)
+  attemptId  String?
+  createdAt  DateTime @default(now())
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, questionId, userId])
+  @@index([groupId, createdAt])
+  @@map("shared_questions")
 }

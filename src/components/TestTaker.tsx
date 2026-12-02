@@ -30,6 +30,8 @@ export interface AttemptStart {
   isBank?: boolean;
   /** Tələbənin yadda saxladığı suallar */
   pinned?: string[];
+  /** Bankda "təkrar işlə": əvvəl cavablanmış (kilidli) suallar – cavab, düz/səhv və düzgün cavab */
+  locked?: Record<string, { answer: string; isCorrect: boolean | null; correctAnswer: string | null }>;
 }
 
 interface Result {
@@ -165,6 +167,7 @@ export default function TestTaker({
 
   // Hər cavab serverdə də saxlanılır: səhifə bağlansa və ya internet kəsilsə, test qaldığı yerdən davam edir
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const locked = data.locked;
   const setAnswer = useCallback(
     (qid: string, value: string, delay = 0) => {
       setAnswers((a) => ({ ...a, [qid]: value }));
@@ -221,6 +224,7 @@ export default function TestTaker({
 
   const answered = questions.filter((q) => answers[q.id]?.trim()).length;
   const q = questions[index];
+  const lk = q ? locked?.[q.id] : undefined;
 
   async function finish() {
     const missing = questions.length - answered;
@@ -369,29 +373,40 @@ export default function TestTaker({
           )}
           <h2 className="whitespace-pre-wrap break-words text-lg font-bold leading-relaxed sm:text-xl">{q.text}</h2>
           <QuestionImage src={q.imageUrl} />
+          {lk && (
+            <p className={cx("mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold", lk.isCorrect ? "bg-ok/10 text-ok" : lk.isCorrect === false ? "bg-bad/10 text-bad" : "bg-surface-2 text-muted")}>
+              <Icon name="lock" size={14} /> Bu suala əvvəl cavab vermisiniz{lk.isCorrect ? " – düzdür" : lk.isCorrect === false ? " – səhvdir" : ""}. Dəyişmək olmaz.
+            </p>
+          )}
 
           <div className="mt-6 space-y-3">
             {q.type === "MULTIPLE_CHOICE" ? (
               (q.options ?? []).map((opt, i) => {
                 const on = answers[q.id] === opt;
+                const right = !!lk && opt === lk.correctAnswer;
+                const wrong = !!lk && on && !right;
                 return (
                   <button
                     key={i}
-                    onClick={() => setAnswer(q.id, opt)}
+                    onClick={() => !lk && setAnswer(q.id, opt)}
+                    disabled={!!lk}
                     className={cx(
                       "flex w-full items-center gap-3 rounded-xl border-2 p-4 text-left transition",
-                      on ? "border-brand bg-brand/5" : "border-line hover:border-brand/40",
+                      lk
+                        ? right ? "border-ok/60 bg-ok/10" : wrong ? "border-bad/60 bg-bad/10" : "border-line opacity-70"
+                        : on ? "border-brand bg-brand/5" : "border-line hover:border-brand/40",
                     )}
                   >
                     <span
                       className={cx(
                         "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold",
-                        on ? "bg-brand text-white" : "bg-surface-2 text-muted",
+                        lk ? (right ? "bg-ok text-white" : wrong ? "bg-bad text-white" : "bg-surface-2 text-muted") : on ? "bg-brand text-white" : "bg-surface-2 text-muted",
                       )}
                     >
                       {String.fromCharCode(65 + i)}
                     </span>
                     <span className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium [overflow-wrap:anywhere]">{opt}</span>
+                    {lk && on && <span className={cx("shrink-0 text-xs font-semibold", right ? "text-ok" : "text-bad")}>Sizin cavab</span>}
                   </button>
                 );
               })
@@ -400,7 +415,8 @@ export default function TestTaker({
                 className="input min-h-40"
                 placeholder="Cavabınızı yazın…"
                 value={answers[q.id] ?? ""}
-                onChange={(e) => setAnswer(q.id, e.target.value, 800)}
+                readOnly={!!lk}
+                onChange={(e) => !lk && setAnswer(q.id, e.target.value, 800)}
               />
             )}
           </div>
@@ -416,6 +432,8 @@ export default function TestTaker({
                 "h-9 w-9 rounded-lg text-sm font-bold transition",
                 i === index
                   ? "bg-brand text-white"
+                  : locked?.[x.id]
+                    ? locked[x.id].isCorrect ? "bg-ok/25 text-ok ring-1 ring-ok/40" : "bg-bad/15 text-bad ring-1 ring-bad/30"
                   : answers[x.id]?.trim()
                     ? "bg-ok/15 text-ok"
                     : "bg-surface-2 text-muted hover:text-ink",

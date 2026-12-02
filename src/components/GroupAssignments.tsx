@@ -234,9 +234,7 @@ function StudentAttempts({ a, student, onClose }: { a: Assignment; student: { id
           <Icon name="x" size={16} /> Səhvlərə bax
         </Link>
       )}
-      {!a.package.isBank && (
-        <RetakeButton packageId={a.package.id} studentId={student.id} packageName={a.package.name} studentName={student.name} className="mt-2 w-full" />
-      )}
+      <RetakeButton bank={a.package.isBank} packageId={a.package.id} studentId={student.id} packageName={a.package.name} studentName={student.name} className="mt-2 w-full" />
     </Modal>
   );
 }

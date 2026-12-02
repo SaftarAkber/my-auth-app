@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { forbidden, requireStudent, serverError, unauthorized } from "@/lib/guards";
-import { openRetakes } from "@/lib/retakes";
+import { lockedAnswers, openRetakes } from "@/lib/retakes";
 import { closeExpiredAttempts, drawBankQuestions, draftOf, finishAttempt, isExpired } from "@/lib/attempts";
 
 // Test cəhdini başlat (və ya davam edəni qaytar)
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     const retake = await prisma.testRetake.findFirst({
       where: { packageId, studentId: user.id, usedAt: null },
       orderBy: { createdAt: "asc" },
-      select: { id: true },
+      select: { id: true, sourceAttemptId: true },
     });
     // İcazə ilə başlanmış, hələ bitməmiş təkrar cəhd: o da test vaxtı bitsə belə davam edir
     const openAttempt = retake ? null : await prisma.studentAttempt.findFirst({ where: { studentId: user.id, packageId, finishedAt: null }, select: { id: true } });
@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
       const pinned = (
         await prisma.pinnedQuestion.findMany({ where: { studentId: user.id, questionId: { in: questions.map((x) => x.id) } }, select: { questionId: true } })
       ).map((p) => p.questionId);
+      const locked = await lockedAnswers(attempt.id);
       return {
         attemptId: attempt.id,
         questions,
@@ -95,6 +96,7 @@ export async function POST(req: NextRequest) {
         startedAt: attempt.startedAt,
         answers: draftOf(attempt.draft as never),
         isBank: testPackage.isBank,
+        ...(locked ? { locked } : {}),
         ...extra,
       };
     };
@@ -115,6 +117,22 @@ export async function POST(req: NextRequest) {
     const useRetake = !!latest?.finishedAt && !testPackage.allowRetry && !testPackage.isBank;
     if (useRetake && !retake) {
       return NextResponse.json({ error: "Test artıq tamamlanıb" }, { status: 409 });
+    }
+
+    // Sual bankı + müəllimin "təkrar işlə" icazəsi: həmin cəhdin sualları, cavablanmışlar kilidli
+    if (testPackage.isBank && retake?.sourceAttemptId) {
+      const src = await prisma.studentAttempt.findUnique({
+        where: { id: retake.sourceAttemptId },
+        select: { questionIds: true, studentId: true, finishedAt: true, answers: { select: { questionId: true, answer: true } } },
+      });
+      if (src && src.studentId === user.id && src.finishedAt && src.questionIds.length) {
+        const draft = Object.fromEntries(src.answers.filter((x) => x.answer?.trim()).map((x) => [x.questionId, x.answer]));
+        const cont = await prisma.studentAttempt.create({ data: { studentId: user.id, packageId, questionIds: src.questionIds, draft } });
+        await prisma.testRetake.update({ where: { id: retake.id }, data: { usedAt: new Date(), attemptId: cont.id } });
+        return NextResponse.json(await payload(cont, { isRetry: true }));
+      }
+      // Mənbə cəhd silinibsə icazə yararsızdır
+      await prisma.testRetake.update({ where: { id: retake.id }, data: { usedAt: new Date() } });
     }
 
     const questionIds = testPackage.isBank ? await drawBankQuestions(testPackage, user.id) : [];

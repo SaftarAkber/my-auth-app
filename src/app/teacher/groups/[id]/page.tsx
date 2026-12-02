@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SharedPanel } from "@/components/SharedQuestions";
 import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, errMsg, uploadImage, useFetch } from "@/lib/api";
@@ -52,7 +53,7 @@ export default function TeacherGroupPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const { data: g, loading, error, reload } = useFetch<GroupData>(`/api/groups/${id}`);
-  const [tab, setTab] = useState<"feed" | "topics" | "members" | "tests" | "assignments" | "monthly" | "analysis" | "videos" | "requests">("feed");
+  const [tab, setTab] = useState<"feed" | "topics" | "members" | "tests" | "assignments" | "monthly" | "shared" | "analysis" | "videos" | "requests">("feed");
   const [editOpen, setEditOpen] = useState(false);
 
   // Post yazma
@@ -207,6 +208,7 @@ export default function TeacherGroupPage() {
               { id: "tests", label: "Testlər", count: g.testPackages.length },
               { id: "assignments", label: "Tapşırıqlar" },
               ...(g.testPackages.some((p) => p.isMonthly) ? [{ id: "monthly" as const, label: "Aylıq sınaq" }] : []),
+              { id: "shared", label: "Aktiv suallar" },
               { id: "analysis", label: "Analiz" },
               { id: "videos", label: "Videolar", count: g.videoPackages.length },
             ]}
@@ -337,6 +339,7 @@ export default function TeacherGroupPage() {
             ))}
 
           {tab === "monthly" && <MonthlyTable groupId={g.id} attemptBase="/teacher/attempts" />}
+          {tab === "shared" && <SharedPanel groupId={g.id} />}
 
           {tab === "analysis" && <GroupAnalysis groupId={g.id} />}
 
