@@ -167,6 +167,19 @@ export async function GET() {
           items.push({ id: `k${t.id}`, text: `Yeni test paketi: “${t.name}”`, href, at: iso(t.publishedAt!) });
         }
       }
+      // Müəllim testi yenidən işləməyə icazə verib (hələ istifadə olunmayıb)
+      const retakes = await prisma.testRetake.findMany({
+        where: { studentId: user.id, usedAt: null, createdAt: { gte: since }, package: { deletedAt: null } },
+        select: { id: true, createdAt: true, teacherId: true, package: { select: { name: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+      });
+      const rtNames = new Map(
+        (await prisma.user.findMany({ where: { id: { in: [...new Set(retakes.map((r) => r.teacherId))] } }, select: { id: true, name: true } })).map((t) => [t.id, t.name]),
+      );
+      for (const r of retakes) {
+        items.push({ id: `rt${r.id}`, text: `${rtNames.get(r.teacherId) ?? "Müəllim"} “${r.package.name}” testini yenidən işləməyə icazə verdi`, href: "/student", at: iso(r.createdAt) });
+      }
       for (const c of coins) {
         items.push({ id: `c${c.id}`, text: `Müəllimdən ${c.amount} coin aldın${c.reason ? `: ${c.reason}` : ""}`, href: "/student", at: iso(c.createdAt) });
       }

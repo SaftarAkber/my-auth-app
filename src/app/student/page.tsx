@@ -55,6 +55,7 @@ export default function StudentHome() {
   const teachers = useFetch<{ teachers: TeacherCardData[] }>("/api/teacher/public");
   const hero = useFetch<{ slides: HeroSlideData[] }>("/api/hero");
   const notes = useFetch<{ items: Notice[] }>("/api/notifications");
+  const retakes = useFetch<{ retakes: { id: string; teacher: string; package: { id: string; name: string } }[] }>("/api/retakes");
 
   const { start, starting } = useStartTest();
   const [taking, setTaking] = useState<{ name: string; data: AttemptStart } | null>(null);
@@ -62,6 +63,8 @@ export default function StudentHome() {
   const groups = (enrollments.data?.enrollments ?? []).filter((e) => e.status === "ACCEPTED");
   const pending = (enrollments.data?.enrollments ?? []).filter((e) => e.status === "PENDING");
   const running = (attempts.data ?? []).filter((a) => !a.finishedAt);
+  // Müəllimin icazəsi ilə yenidən işlənəcək testlər (hələ başlanmayıb)
+  const retake = (retakes.data?.retakes ?? []).find((r) => !running.some((a) => a.package.id === r.package.id));
   const openTasks = (tasks.data?.assignments ?? [])
     .filter((a) => a.status === "pending" && a.active)
     .sort((a, b) => +new Date(a.deadline) - +new Date(b.deadline));
@@ -102,6 +105,10 @@ export default function StudentHome() {
               <TodayCard tone="sky" icon="play" kicker="Yarımçıq test" title={running[0].package.name} meta="Qaldığın yerdən davam et">
                 <button className="btn-primary btn-sm" onClick={() => resume(running[0])} disabled={starting === running[0].package.id}>Davam et</button>
               </TodayCard>
+            ) : retake ? (
+              <TodayCard tone="sky" icon="retry" kicker="Yenidən işlə" title={retake.package.name} meta={`${retake.teacher} yenidən işləməyə icazə verdi`}>
+                <button className="btn-primary btn-sm" onClick={() => resume({ package: retake.package } as Attempt)} disabled={starting === retake.package.id}>Davam et</button>
+              </TodayCard>
             ) : (
               <TodayCard tone="sky" icon="file" kicker="Məşq" title="Yeni test işlə" meta="Hər dəfə yeni suallar gəlir" href="/student/my-tests">
                 <span className="btn-primary btn-sm">Testlərə keç</span>
@@ -118,7 +125,7 @@ export default function StudentHome() {
         )}
       </section>
 
-      {taking && <TestTaker name={taking.name} data={taking.data} onClose={() => { setTaking(null); attempts.reload(); }} />}
+      {taking && <TestTaker name={taking.name} data={taking.data} onClose={() => { setTaking(null); attempts.reload(); retakes.reload(); }} />}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">

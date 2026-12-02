@@ -28,6 +28,8 @@ export interface AttemptStart {
   answers?: Record<string, string>;
   /** Sual bankı: hər cəhddə yeni təsadüfi suallar */
   isBank?: boolean;
+  /** Tələbənin yadda saxladığı suallar */
+  pinned?: string[];
 }
 
 interface Result {
@@ -129,6 +131,20 @@ export default function TestTaker({
       toast.error(errMsg(e));
     } finally {
       setReporting(false);
+    }
+  }
+  // "Yadda saxla": sual tələbənin "Saxlanmış suallar" bölməsinə düşür
+  const [pinned, setPinned] = useState<Set<string>>(() => new Set(data.pinned ?? []));
+  async function togglePin(qid: string) {
+    const on = pinned.has(qid);
+    setPinned((s) => { const n = new Set(s); if (on) n.delete(qid); else n.add(qid); return n; });
+    try {
+      if (on) await api(`/api/questions/${qid}/pin`, { method: "DELETE" });
+      else await api(`/api/questions/${qid}/pin`, { body: { attemptId: data.attemptId } });
+      toast.success(on ? "Saxlanmış suallardan çıxarıldı" : "Sual saxlanıldı. Sonra “Saxlanmış suallar” bölməsində baxa bilərsiniz");
+    } catch (e) {
+      setPinned((s) => { const n = new Set(s); if (on) n.add(qid); else n.delete(qid); return n; });
+      toast.error(errMsg(e));
     }
   }
   const [submitting, setSubmitting] = useState(false);
@@ -317,9 +333,18 @@ export default function TestTaker({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-3xl px-4 py-6">
         <div className="card animate-fade-up p-5 sm:p-7" key={q.id}>
-          <div className="mb-4 flex items-center justify-between">
-            <span className="badge-brand">Sual {index + 1} / {questions.length}</span>
-            <span className="flex items-center gap-2">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <span className="badge-brand shrink-0">Sual {index + 1} / {questions.length}</span>
+            <span className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
+              <button
+                type="button"
+                className={cx("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition", pinned.has(q.id) ? "bg-brand/10 text-brand" : "text-muted hover:bg-surface-2 hover:text-brand")}
+                onClick={() => togglePin(q.id)}
+                aria-pressed={pinned.has(q.id)}
+                title={pinned.has(q.id) ? "Saxlanmış suallardan çıxar" : "Sualı yadda saxla: sonra istədiyin vaxt baxa bilərsən"}
+              >
+                <Icon name={pinned.has(q.id) ? "check" : "pin"} size={13} /> {pinned.has(q.id) ? "Saxlanıb" : "Yadda saxla"}
+              </button>
               <button
                 type="button"
                 className={cx("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition", reported.has(q.id) ? "text-ok" : "text-muted hover:bg-surface-2 hover:text-bad")}

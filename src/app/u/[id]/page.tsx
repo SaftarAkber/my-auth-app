@@ -10,6 +10,7 @@ import { ContactCard, PasswordCard, ProfileEditor } from "@/components/settings"
 import { PushCard } from "@/components/PushNotifications";
 import StudentAssignments from "@/components/StudentAssignments";
 import AssignmentCalendar from "@/components/AssignmentCalendar";
+import RetakeButton from "@/components/RetakeButton";
 import { CoverArt, COVER_BOX } from "@/components/covers";
 import { PostCard, VideoPackageBlock, type PostLite, type VideoLite } from "@/components/content";
 import { SubjectBadges } from "@/components/Subjects";
@@ -259,7 +260,7 @@ function ProfileInner() {
           {isOwn && <div className="max-w-3xl"><StudentAssignments /></div>}
         </div>
       )}
-      {tab === "history" && <HistoryTab studentId={user.id} />}
+      {tab === "history" && <HistoryTab studentId={user.id} studentName={user.name} />}
       {tab === "coins" && <CoinsTab />}
       {tab === "settings" && (
         <div className="grid max-w-3xl gap-5">
@@ -458,7 +459,7 @@ function PostsTab({ data, isOwn, reload }: { data: Profile; isOwn: boolean; relo
 }
 
 /** Müəllim üçün: tələbənin bu müəllimin testlərindəki cəhdləri, testlər üzrə qruplaşdırılmış */
-function HistoryTab({ studentId }: { studentId: string }) {
+function HistoryTab({ studentId, studentName }: { studentId: string; studentName: string }) {
   const { data, loading, error, reload } = useFetch<{ attempts: (Attempt & { package: { id: string; name: string; isBank: boolean; isMonthly: boolean } })[] }>(
     `/api/teacher/student-attempts/${studentId}`,
   );
@@ -498,6 +499,7 @@ function HistoryTab({ studentId }: { studentId: string }) {
               {pk.isBank && <span className="badge-brand">Sual bankı</span>}
               {pk.isMonthly && <span className="badge-brand">Aylıq sınaq</span>}
               <span className="text-xs text-muted">{list.length} cəhd · orta <b className="text-[#1d4ed8]">{avg}%</b></span>
+              {!pk.isBank && <RetakeButton packageId={pk.id} studentId={studentId} packageName={pk.name} studentName={studentName} />}
             </header>
             <div className="divide-y divide-line">
               {list.map((a) => {

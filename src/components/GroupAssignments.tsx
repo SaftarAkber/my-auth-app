@@ -6,6 +6,7 @@ import { api, errMsg, useFetch } from "@/lib/api";
 import { cx, fmtDateTime, percent, toInputDateTime } from "@/lib/format";
 import { Avatar, Empty, ErrorBox, Field, Icon, Modal, SkeletonList, Spinner, useConfirm, useToast } from "@/components/ui";
 import Countdown from "@/components/Countdown";
+import RetakeButton from "@/components/RetakeButton";
 
 type Status = "done" | "pending" | "overdue";
 interface Assignment {
@@ -232,6 +233,9 @@ function StudentAttempts({ a, student, onClose }: { a: Assignment; student: { id
         <Link href={`/teacher/assignments/${a.id}/student/${student.id}`} className="btn-primary mt-4 w-full">
           <Icon name="x" size={16} /> Səhvlərə bax
         </Link>
+      )}
+      {!a.package.isBank && (
+        <RetakeButton packageId={a.package.id} studentId={student.id} packageName={a.package.name} studentName={student.name} className="mt-2 w-full" />
       )}
     </Modal>
   );

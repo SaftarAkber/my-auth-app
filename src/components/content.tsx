@@ -202,6 +202,28 @@ export function TestWindowBadge({ pkg }: { pkg: Pick<TestPackageLite, "startsAt"
   return null;
 }
 
+/** Tələbənin müəllimdən aldığı "yenidən işlə" icazələri (paket id-ləri); bir neçə sətir üçün bir sorğu */
+let retakeCache: { at: number; p: Promise<Set<string>> } | null = null;
+function useRetakeSet() {
+  const { user } = useAuth();
+  const [set, setSet] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (user?.role !== "STUDENT") return;
+    if (!retakeCache || Date.now() - retakeCache.at > 30_000) {
+      retakeCache = {
+        at: Date.now(),
+        p: api<{ retakes: { package: { id: string } }[] }>("/api/retakes")
+          .then((r) => new Set(r.retakes.map((x) => x.package.id)))
+          .catch(() => new Set<string>()),
+      };
+    }
+    let alive = true;
+    retakeCache.p.then((s) => alive && setSet(s));
+    return () => { alive = false; };
+  }, [user?.role]);
+  return set;
+}
+
 export function TestRow({
   pkg, onStart, busy, canStart = true,
 }: { pkg: TestPackageLite; onStart: (p: TestPackageLite) => void; busy?: boolean; canStart?: boolean }) {
@@ -222,8 +244,10 @@ function PlainTestRow({
   const [now] = useState(() => Date.now());
   const notOpen = !!pkg.startsAt && new Date(pkg.startsAt).getTime() > now;
   const closed = !!pkg.endsAt && new Date(pkg.endsAt).getTime() < now;
-  const canRetry = finished.length > 0 && !inProgress && pkg.allowRetry;
-  const disabled = !canStart || busy || notOpen || closed || (finished.length > 0 && !inProgress && !pkg.allowRetry);
+  // Müəllimin icazəsi: testin vaxtı bitsə belə bir dəfə yenidən işləmək olar
+  const granted = useRetakeSet().has(pkg.id);
+  const canRetry = finished.length > 0 && !inProgress && (pkg.allowRetry || granted);
+  const disabled = !canStart || busy || (!granted && (notOpen || closed)) || (finished.length > 0 && !inProgress && !canRetry);
 
   return (
     <div className="card-flat flex flex-wrap items-center gap-4 p-4">
