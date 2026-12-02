@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { forbidden, requireStudent, serverError, unauthorized } from "@/lib/guards";
+import { openRetakes } from "@/lib/retakes";
 import { closeExpiredAttempts, drawBankQuestions, draftOf, finishAttempt, isExpired } from "@/lib/attempts";
 
 // Test cəhdini başlat (və ya davam edəni qaytar)
@@ -44,12 +45,23 @@ export async function POST(req: NextRequest) {
       if (!membership) return forbidden();
     }
 
+    // Müəllimin "yenidən işləsin" icazəsi (istifadə olunmamış): testin vaxt pəncərəsi və təkrar qadağası ona aid deyil
+    const retake = await prisma.testRetake.findFirst({
+      where: { packageId, studentId: user.id, usedAt: null },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+    // İcazə ilə başlanmış, hələ bitməmiş təkrar cəhd: o da test vaxtı bitsə belə davam edir
+    const openAttempt = retake ? null : await prisma.studentAttempt.findFirst({ where: { studentId: user.id, packageId, finishedAt: null }, select: { id: true } });
+    const resumingRetake = !!openAttempt && !!(await prisma.testRetake.findFirst({ where: { attemptId: openAttempt.id }, select: { id: true } }));
+    const bypassWindow = !!retake || resumingRetake;
+
     // Vaxt pəncərəsi
     const now = new Date();
-    if (testPackage.startsAt && testPackage.startsAt > now) {
+    if (!bypassWindow && testPackage.startsAt && testPackage.startsAt > now) {
       return NextResponse.json({ error: "Test hələ başlamayıb" }, { status: 403 });
     }
-    if (testPackage.endsAt && testPackage.endsAt < now) {
+    if (!bypassWindow && testPackage.endsAt && testPackage.endsAt < now) {
       return NextResponse.json({ error: "Testin vaxtı bitib" }, { status: 403 });
     }
 
@@ -70,9 +82,14 @@ export async function POST(req: NextRequest) {
       } else {
         questions = await prisma.question.findMany({ where: { packageId, isActive: true }, orderBy: { order: "asc" }, select: qSelect });
       }
+      // Tələbənin əvvəldən yadda saxladığı suallar (test zamanı "Yadda saxlanıb" görünsün)
+      const pinned = (
+        await prisma.pinnedQuestion.findMany({ where: { studentId: user.id, questionId: { in: questions.map((x) => x.id) } }, select: { questionId: true } })
+      ).map((p) => p.questionId);
       return {
         attemptId: attempt.id,
         questions,
+        pinned,
         isTimed: testPackage.isTimed,
         duration: testPackage.duration,
         startedAt: attempt.startedAt,
@@ -95,7 +112,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Tamamlanıb: bankda həmişə yeni cəhd; adi testdə təkrar icazəsi lazımdır
-    if (latest?.finishedAt && !testPackage.allowRetry && !testPackage.isBank) {
+    const useRetake = !!latest?.finishedAt && !testPackage.allowRetry && !testPackage.isBank;
+    if (useRetake && !retake) {
       return NextResponse.json({ error: "Test artıq tamamlanıb" }, { status: 409 });
     }
 
@@ -106,6 +124,10 @@ export async function POST(req: NextRequest) {
     const attempt = await prisma.studentAttempt.create({
       data: { studentId: user.id, packageId, questionIds },
     });
+    // İcazə yalnız lazım olanda (bitmiş adi test) istifadə olunmuş sayılır
+    if (useRetake && retake) {
+      await prisma.testRetake.update({ where: { id: retake.id }, data: { usedAt: new Date(), attemptId: attempt.id } });
+    }
     return NextResponse.json(await payload(attempt, latest ? { isRetry: true } : {}));
   } catch (error) {
     return serverError(error);
@@ -132,6 +154,8 @@ export async function GET() {
         },
         orderBy: { startedAt: "desc" },
       });
+      const open = await openRetakes(currentUser.id);
+      if (open.size) for (const a of attempts) if (open.has(a.package.id)) a.package.allowRetry = true;
       return NextResponse.json(attempts);
     }
 

@@ -79,7 +79,11 @@ export default function MyTestsPage() {
 
   return (
     <div className="page-narrow">
-      <PageHeader title="Testlərim" subtitle="Bütün cəhdləriniz və nəticələriniz" />
+      <PageHeader
+        title="Testlərim"
+        subtitle="Bütün cəhdləriniz və nəticələriniz"
+        actions={<Link href="/student/pinned" className="btn-secondary btn-sm"><Icon name="pin" size={14} /> Saxlanmış suallar</Link>}
+      />
 
       {tasks.data && (nextTask ? (
         <section className="mb-6 rounded-xl border border-[#f3c9d1] bg-[#fbe4e8] p-4 sm:p-5" aria-label="Tamamlanmamış tapşırıq">

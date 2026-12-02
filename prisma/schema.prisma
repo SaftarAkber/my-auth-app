@@ -37,6 +37,8 @@ model User {
   questionReports  QuestionReport[]
   assignmentPicks  AssignmentStudent[]
   assignmentMarks  AssignmentOverride[]
+  retakes          TestRetake[]
+  pinnedQuestions  PinnedQuestion[]
   groupPosts       GroupPost[]
   videoComments    VideoComment[]
   videoViews       VideoView[]
@@ -392,6 +394,7 @@ model TestPackage {
   group        Group?      @relation(fields: [groupId], references: [id], onDelete: SetNull)
   questions    Question[]
   attempts     StudentAttempt[]
+  retakes      TestRetake[]
   allowRetry   Boolean @default(false)
   shareAnswers Boolean @default(false)
   deletedAt    DateTime?
@@ -439,6 +442,7 @@ model Question {
   @@map("questions")
   reviewComments ReviewComment[]
   reports        QuestionReport[]
+  pins           PinnedQuestion[]
 }
 
 model StudentAttempt {
@@ -853,4 +857,34 @@ model AssignmentOverride {
   @@id([assignmentId, studentId])
   @@index([studentId])
   @@map("assignment_overrides")
+}
+
+// Müəllimin icazəsi: tələbə bitirdiyi adi testi bir dəfə yenidən işləyə bilər (istifadə olunanda usedAt yazılır)
+model TestRetake {
+  id        String      @id @default(cuid())
+  packageId String
+  studentId String
+  teacherId String
+  createdAt DateTime    @default(now())
+  usedAt    DateTime?
+  attemptId String?
+  package   TestPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  student   User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, usedAt])
+  @@index([packageId])
+  @@map("test_retakes")
+}
+
+// Tələbənin test zamanı "Yadda saxla" etdiyi suallar
+model PinnedQuestion {
+  studentId  String
+  questionId String
+  createdAt  DateTime @default(now())
+  student    User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, questionId])
+  @@index([studentId, createdAt])
+  @@map("pinned_questions")
 }

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import { api, errMsg } from "@/lib/api";
 import { cx, fmtDateTime } from "@/lib/format";
+import RetakeButton from "@/components/RetakeButton";
 import { Avatar, Empty, ErrorBox, Icon, PageHeader, SkeletonList, Spinner, useConfirm, useToast } from "@/components/ui";
 
 type Item = {
@@ -251,6 +252,9 @@ function ResultsFeed() {
                       <span className="text-xs font-semibold tabular-nums text-muted">{x.score}/{x.total}</span>
                     </span>
                   </Link>
+                  {x.package.type !== "bank" && !x.student.deleted && (
+                    <RetakeButton icon packageId={x.package.id} studentId={x.student.id} packageName={x.package.name} studentName={x.student.name} />
+                  )}
                   <button type="button" className="btn-icon mr-1.5 shrink-0 text-muted hover:!text-bad" aria-label="Cəhdi sil" title="Cəhdi sil" onClick={() => removeAttempt(x)}>
                     <Icon name="trash" size={16} />
                   </button>

@@ -52,7 +52,7 @@ export default function MediaViewer({ items, start = 0, onClose, light = false }
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex flex-col bg-black/85 text-white"
+      className="fixed inset-0 z-[500] flex flex-col bg-black/85 text-white"
       role="dialog"
       aria-modal="true"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
