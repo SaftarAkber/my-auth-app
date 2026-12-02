@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { api, errMsg, uploadImage, useFetch } from "@/lib/api";
 import { cx, fmtDateTime, percent } from "@/lib/format";
@@ -11,6 +11,7 @@ import { PushCard } from "@/components/PushNotifications";
 import StudentAssignments from "@/components/StudentAssignments";
 import AssignmentCalendar from "@/components/AssignmentCalendar";
 import RetakeButton from "@/components/RetakeButton";
+import PinnedList from "@/components/PinnedList";
 import { CoverArt, COVER_BOX } from "@/components/covers";
 import { PostCard, VideoPackageBlock, type PostLite, type VideoLite } from "@/components/content";
 import { SubjectBadges } from "@/components/Subjects";
@@ -113,6 +114,7 @@ function ProfileInner() {
   if (!isOwn && me?.role === "TEACHER" && user.role === "STUDENT") tabs.push({ id: "history", label: "Test keçmişi" });
   // Tapşırıq təqvimi: tələbənin özü və müəllimi görür (digər tələbələr yox)
   if (!isOwn && me?.role === "TEACHER" && user.role === "STUDENT") tabs.push({ id: "tasks", label: "Tapşırıqlar" });
+  if (!isOwn && me?.role === "TEACHER" && user.role === "STUDENT") tabs.push({ id: "pinned", label: "Saxlanmış suallar" });
   if (isOwn && me?.role !== "ADMIN") tabs.push({ id: "coins", label: "Coin tarixçəsi", own: true });
   if (isOwn) tabs.push({ id: "settings", label: "Tənzimləmələr", own: true });
 
@@ -261,6 +263,7 @@ function ProfileInner() {
         </div>
       )}
       {tab === "history" && <HistoryTab studentId={user.id} studentName={user.name} />}
+      {tab === "pinned" && <PinnedList viewer="teacher" studentId={user.id} />}
       {tab === "coins" && <CoinsTab />}
       {tab === "settings" && (
         <div className="grid max-w-3xl gap-5">
@@ -499,7 +502,7 @@ function HistoryTab({ studentId, studentName }: { studentId: string; studentName
               {pk.isBank && <span className="badge-brand">Sual bankı</span>}
               {pk.isMonthly && <span className="badge-brand">Aylıq sınaq</span>}
               <span className="text-xs text-muted">{list.length} cəhd · orta <b className="text-[#1d4ed8]">{avg}%</b></span>
-              {!pk.isBank && <RetakeButton packageId={pk.id} studentId={studentId} packageName={pk.name} studentName={studentName} />}
+              <RetakeButton bank={pk.isBank} packageId={pk.id} studentId={studentId} packageName={pk.name} studentName={studentName} />
             </header>
             <div className="divide-y divide-line">
               {list.map((a) => {
@@ -551,14 +554,60 @@ function ResultsTab() {
   );
 }
 
+/** Coin tarixçəsi: 16 sətirlik səhifələr; ad, miqdar aralığı və tarix aralığı (təqvim) ilə filtr */
 function CoinsTab() {
-  const coins = useFetch<{ balance: number; transactions: Tx[] }>("/api/coins");
-  if (coins.loading) return <SkeletonList />;
+  const [f, setF] = useState({ q: "", min: "", max: "", from: "", to: "" });
+  const [applied, setApplied] = useState(f);
+  const [page, setPage] = useState(1);
+  const qs = new URLSearchParams({ page: String(page), ...Object.fromEntries(Object.entries(applied).filter(([, v]) => v.trim())) }).toString();
+  const coins = useFetch<{ balance: number; transactions: Tx[]; total: number; page: number; pages: number }>(`/api/coins?${qs}`);
+  // Ad yazanda bir az gözləyib tətbiq olunur
+  useEffect(() => {
+    const t = setTimeout(() => { setApplied(f); setPage(1); }, 350);
+    return () => clearTimeout(t);
+  }, [f]);
+  const filtered = Object.values(applied).some((v) => v.trim());
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
   const list = coins.data?.transactions ?? [];
-  if (list.length === 0) {
+  const pages = coins.data?.pages ?? 1;
+
+  const filters = (
+    <div className="card mb-3 flex max-w-3xl flex-wrap gap-2 p-3">
+      <label className="relative min-w-[180px] flex-1">
+        <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input className="input h-10 pl-9 text-sm" placeholder="Ada görə axtar" value={f.q} onChange={set("q")} aria-label="Ada görə axtar" />
+      </label>
+      <div className="flex w-full items-center gap-1.5 sm:w-[190px]">
+        <input className="input h-10 min-w-0 text-sm" type="number" min={0} inputMode="numeric" placeholder="Min" value={f.min} onChange={set("min")} aria-label="Ən az miqdar" />
+        <span className="text-muted">–</span>
+        <input className="input h-10 min-w-0 text-sm" type="number" min={0} inputMode="numeric" placeholder="Maks" value={f.max} onChange={set("max")} aria-label="Ən çox miqdar" />
+      </div>
+      <div className="flex w-full items-center gap-1.5 sm:w-auto">
+        <input className="input h-10 min-w-0 flex-1 px-2 text-sm sm:w-[150px] sm:flex-none" type="date" value={f.from} max={f.to || undefined} onChange={set("from")} aria-label="Başlanğıc tarix" />
+        <span className="text-muted">–</span>
+        <input className="input h-10 min-w-0 flex-1 px-2 text-sm sm:w-[150px] sm:flex-none" type="date" value={f.to} min={f.from || undefined} onChange={set("to")} aria-label="Son tarix" />
+      </div>
+      {filtered && (
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="text-xs text-muted">{coins.data?.total ?? 0} nəticə</span>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => { const e = { q: "", min: "", max: "", from: "", to: "" }; setF(e); setApplied(e); setPage(1); }}>
+            <Icon name="x" size={14} /> Filtri təmizlə
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  if (coins.loading && !coins.data) return <SkeletonList />;
+  if (list.length === 0 && !filtered && page === 1) {
     return <Empty icon="coin" title="Hələ coin əməliyyatı yoxdur" text="Coin müəllimlərdən hədiyyə və ya test mükafatı kimi gəlir." />;
   }
   return (
+    <div>
+    {filters}
+    {list.length === 0 ? (
+      <p className="card max-w-3xl p-6 text-center text-sm text-muted">Filtrə uyğun əməliyyat yoxdur.</p>
+    ) : (
     <div className="card max-w-3xl divide-y-2 divide-line overflow-hidden">
       {list.map((t) => (
         <div key={t.id} className="flex items-center gap-3 px-4 py-3">
@@ -586,5 +635,41 @@ function CoinsTab() {
         </div>
       ))}
     </div>
+    )}
+    {pages > 1 && (
+      <nav className="mt-3 flex max-w-3xl items-center justify-center gap-1" aria-label="Səhifələr">
+        <button type="button" className="btn-icon" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Əvvəlki səhifə"><Icon name="left" size={18} /></button>
+        {pageList(page, pages).map((p, i) =>
+          p === 0 ? (
+            <span key={`g${i}`} className="px-1 text-muted">…</span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPage(p)}
+              aria-current={p === page ? "page" : undefined}
+              className={cx("h-9 min-w-9 rounded-lg px-2 text-sm font-semibold tabular-nums transition", p === page ? "bg-brand text-white" : "hover:bg-surface-2")}
+            >
+              {p}
+            </button>
+          ),
+        )}
+        <button type="button" className="btn-icon" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Növbəti səhifə"><Icon name="right" size={18} /></button>
+      </nav>
+    )}
+    </div>
   );
+}
+
+/** 1 … 4 5 6 … 12 (0 = boşluq) */
+function pageList(cur: number, total: number): number[] {
+  const want = new Set([1, total, cur - 1, cur, cur + 1].filter((p) => p >= 1 && p <= total));
+  const out: number[] = [];
+  let prev = 0;
+  for (const p of [...want].sort((a, b) => a - b)) {
+    if (p - prev > 1) out.push(0);
+    out.push(p);
+    prev = p;
+  }
+  return out;
 }

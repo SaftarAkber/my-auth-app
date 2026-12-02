@@ -9,8 +9,9 @@ import { ErrorBox, Icon, Modal, SkeletonList, Spinner, useToast } from "@/compon
 
 /* Tələbənin tapşırıq keçmişi – təqvim.
    İl görünüşü (12 kiçik ay) → aya klik → böyük ay təqvimi (fəslə uyğun yüngül bəzəkli fon).
-   Tapşırıq günləri rənglənir: sarı = davam edir, yaşıl = edilib, qırmızımtıl = vaxtı bitib, edilməyib.
-   Son tarix günündə tapşırıqlar ad, N/N və ortalama % ilə yazılır; kliklənəndə ətraflı pəncərə. */
+   Yalnız tapşırığın SON GÜNÜ rənglənir: tünd yaşıl = edilib, sarı = davam edir, qırmızımtıl = edilməyib
+   (son gündə ad, N/N və ortalama %). Tələbənin tapşırıq üçün test işlədiyi ara günlər açıq yaşıl olur
+   (həmin gün işlənən paket və o günün ortalama faizi). Kliklənəndə ətraflı pəncərə. */
 
 // Ay adı əl yazısı ilə (İ hərfi də var – latin-ext)
 const script = Great_Vibes({ weight: "400", subsets: ["latin", "latin-ext"], display: "swap" });
@@ -29,6 +30,7 @@ interface Item {
   avg: number | null;
   status: Status;
   override: boolean | null;
+  href?: string;
   attempts: { id: string; score: number | null; totalScore: number | null; finishedAt: string }[];
 }
 interface Data { year: number; minYear: number; maxYear: number; canEdit: boolean; viewer: "student" | "teacher"; items: Item[] }
@@ -44,31 +46,40 @@ const firstOffset = (y: number, m: number) => (new Date(y, m, 1).getDay() + 6) %
 
 const TONE: Record<Status, string> = {
   pending: "bg-[#fdf1c7] text-[#7a5a00]",
-  done: "bg-[#d6f0e0] text-[#1f6b45]",
+  done: "bg-[#9ad6b2] text-[#0f4d2e]",
   overdue: "bg-[#f9dcdc] text-[#9b2c2c]",
 };
+/** Tapşırıq üçün test işlənən ara gün */
+const WORKED = "bg-[#e2f4e9] text-[#1f6b45]";
+
+interface Worked { item: Item; avg: number; n: number }
 const LABEL: Record<Status, string> = { done: "Edilib", pending: "Davam edir", overdue: "Edilməyib" };
 
-/** Gün → həmin günə düşən tapşırıqların statusu və həmin gün bitən tapşırıqlar */
+/** Gün → son günü həmin gün olan tapşırıqlar (status rəngi) və həmin gün tapşırıq üçün işlənən testlər */
 function useDayMap(items: Item[]) {
   return useMemo(() => {
     const status = new Map<string, Status>();
     const ends = new Map<string, Item[]>();
+    const worked = new Map<string, Worked[]>();
     const rank: Record<Status, number> = { done: 1, overdue: 2, pending: 3 };
     for (const it of items) {
-      const s = new Date(it.createdAt);
       const e = new Date(it.deadline);
-      const d = new Date(s.getFullYear(), s.getMonth(), s.getDate());
-      const last = new Date(e.getFullYear(), e.getMonth(), e.getDate());
-      for (let guard = 0; d <= last && guard < 400; guard++, d.setDate(d.getDate() + 1)) {
-        const k = key(d);
-        const cur = status.get(k);
-        if (!cur || rank[it.status] > rank[cur]) status.set(k, it.status);
-      }
-      const ek = key(last);
+      const ek = key(new Date(e.getFullYear(), e.getMonth(), e.getDate()));
+      const cur = status.get(ek);
+      if (!cur || rank[it.status] > rank[cur]) status.set(ek, it.status);
       ends.set(ek, [...(ends.get(ek) ?? []), it]);
+      // Ara günlər: həmin gün bitirilən cəhdlər (son gün özü artıq status rəngindədir)
+      const byDay = new Map<string, number[]>();
+      for (const t of it.attempts) {
+        const k = key(new Date(t.finishedAt));
+        if (k === ek) continue;
+        byDay.set(k, [...(byDay.get(k) ?? []), percent(t.score, t.totalScore)]);
+      }
+      for (const [k, ps] of byDay) {
+        worked.set(k, [...(worked.get(k) ?? []), { item: it, n: ps.length, avg: Math.round(ps.reduce((s, p) => s + p, 0) / ps.length) }]);
+      }
     }
-    return { status, ends };
+    return { status, ends, worked };
   }, [items]);
 }
 
@@ -78,7 +89,7 @@ export default function AssignmentCalendar({ studentId }: { studentId: string })
   const [open, setOpen] = useState<Item | null>(null);
   const { data, loading, error, reload } = useFetch<Data>(`/api/users/${studentId}/assignments?year=${year}`);
   const items = useMemo(() => data?.items ?? [], [data]);
-  const { status, ends } = useDayMap(items);
+  const { status, ends, worked } = useDayMap(items);
   const minYear = data?.minYear ?? year;
   const maxYear = data?.maxYear ?? year;
   const today = key(new Date());
@@ -110,10 +121,10 @@ export default function AssignmentCalendar({ studentId }: { studentId: string })
 
   const legend = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#fdf1c7]" /> Davam edir</span>
-      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#d6f0e0]" /> Edilib</span>
-      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#f9dcdc]" /> Edilməyib</span>
-      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-full ring-2 ring-brand" /> Son tarix</span>
+      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#e2f4e9]" /> Test işlənib</span>
+      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#9ad6b2]" /> Son gün · edilib</span>
+      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#fdf1c7]" /> Son gün · davam edir</span>
+      <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded bg-[#f9dcdc]" /> Son gün · edilməyib</span>
     </div>
   );
 
@@ -153,14 +164,15 @@ export default function AssignmentCalendar({ studentId }: { studentId: string })
                     {Array.from({ length: daysIn(year, m) }, (_, i) => {
                       const k = `${year}-${m}-${i + 1}`;
                       const st = status.get(k);
+                      const w = !st && worked.has(k);
                       return (
                         <span
                           key={k}
                           className={cx(
                             "mx-auto grid h-[20px] w-[20px] place-items-center rounded-full",
-                            st && TONE[st],
-                            ends.has(k) && "ring-[1.5px] ring-brand",
-                            k === today && !st && "font-bold text-brand",
+                            st ? TONE[st] : w && WORKED,
+                            k === today && !st && !w && "font-bold text-brand",
+                            k === today && (st || w) && "ring-[1.5px] ring-brand",
                           )}
                         >
                           {i + 1}
@@ -216,12 +228,13 @@ export default function AssignmentCalendar({ studentId }: { studentId: string })
                 const k = `${year}-${month}-${day}`;
                 const st = inMonth ? status.get(k) : undefined;
                 const list = inMonth ? ends.get(k) ?? [] : [];
+                const work = inMonth ? worked.get(k) ?? [] : [];
                 return (
-                  <div key={i} className={cx("cal-cell", !inMonth && "cal-out", st && TONE[st])}>
+                  <div key={i} className={cx("cal-cell", !inMonth && "cal-out", st ? TONE[st] : work.length > 0 && WORKED)}>
                     {inMonth && (
                       <>
                         <span className={cx("text-xs font-semibold sm:text-sm", k === today && "grid h-6 w-6 place-items-center rounded-full bg-brand text-white")}>{day}</span>
-                        {list.length > 0 && (
+                        {(list.length > 0 || work.length > 0) && (
                           <div className="scroll-hide mt-0.5 flex max-h-[92px] w-full min-w-0 flex-col gap-0.5 overflow-y-auto">
                             {list.map((it) => (
                               <button
@@ -238,6 +251,21 @@ export default function AssignmentCalendar({ studentId }: { studentId: string })
                                 <span className="mt-0.5 hidden gap-1.5 pl-3.5 tabular-nums sm:flex">
                                   <span className="text-muted">{Math.min(it.count, it.minAttempts)}/{it.minAttempts}</span>
                                   {it.avg !== null && <span className="text-brand">{it.avg}%</span>}
+                                </span>
+                              </button>
+                            ))}
+                            {work.map((w) => (
+                              <button
+                                key={`w-${w.item.id}`}
+                                type="button"
+                                onClick={() => setOpen(w.item)}
+                                title={`${w.item.package.name} · bu gün ${w.n} test · ${w.avg}%`}
+                                className="w-full rounded-md bg-white/70 px-1 py-0.5 text-left text-[10px] font-medium leading-tight text-ink ring-1 ring-black/5 transition hover:bg-white sm:px-1.5 sm:text-xs"
+                              >
+                                <span className="line-clamp-2 break-words [overflow-wrap:anywhere]">{w.item.package.name}</span>
+                                <span className="mt-0.5 hidden gap-1.5 tabular-nums sm:flex">
+                                  <span className="text-muted">{w.n} test</span>
+                                  <span className="text-ok">{w.avg}%</span>
                                 </span>
                               </button>
                             ))}
@@ -347,6 +375,9 @@ function TaskModal({ item, studentId, viewer, canEdit, onClose, onChanged }: {
           {viewer === "teacher" && item.attempts.length > 0 && (
             <Link href={`/teacher/assignments/${item.id}/student/${studentId}`} className="btn-primary btn-sm"><Icon name="x" size={14} /> Yalnız səhvlərə bax</Link>
           )}
+          {viewer === "student" && item.status === "pending" && (
+            <Link href={item.href ?? "/student/my-tests"} className="btn-primary btn-sm"><Icon name="play" size={14} /> Testə başla</Link>
+          )}
           {viewer === "student" && <Link href="/student/my-tests" className="btn-secondary btn-sm"><Icon name="file" size={14} /> Testlərim</Link>}
         </div>
 
@@ -354,18 +385,18 @@ function TaskModal({ item, studentId, viewer, canEdit, onClose, onChanged }: {
           <div className="rounded-xl border border-line p-3">
             <p className="mb-2 text-sm font-semibold">Müəllim qeydi</p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-secondary btn-sm" disabled={busy || item.override === true} onClick={() => mark(true)}>
-                <Icon name="check" size={14} className="text-ok" /> Etmiş say
+              <button type="button" aria-pressed={item.override === true} className={cx("btn-sm", item.override === true ? "btn-primary !bg-ok !border-ok" : "btn-secondary")} disabled={busy} onClick={() => item.override !== true && mark(true)}>
+                <Icon name="check" size={14} className={item.override === true ? "" : "text-ok"} /> {item.override === true ? "Etmiş sayılıb" : "Etmiş say"}
               </button>
-              <button type="button" className="btn-secondary btn-sm" disabled={busy || item.override === false} onClick={() => mark(false)}>
-                <Icon name="x" size={14} className="text-bad" /> Etməmiş say
+              <button type="button" aria-pressed={item.override === false} className={cx("btn-sm", item.override === false ? "btn-primary !bg-bad !border-bad" : "btn-secondary")} disabled={busy} onClick={() => item.override !== false && mark(false)}>
+                <Icon name="x" size={14} className={item.override === false ? "" : "text-bad"} /> {item.override === false ? "Etməmiş sayılıb" : "Etməmiş say"}
               </button>
               {item.override !== null && (
                 <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => mark(null)}>Cəhdlərə görə hesabla</button>
               )}
               {busy && <Spinner />}
             </div>
-            <p className="mt-2 text-xs text-muted">Bu qeyd yalnız statusu dəyişir, coin avtomatik verilmir.</p>
+            <p className="mt-2 text-xs text-muted">Qeyd yalnız statusu dəyişir, cəhd sayı olduğu kimi qalır. Coin avtomatik verilmir. Qeydi silmək üçün “Cəhdlərə görə hesabla”.</p>
           </div>
         )}
       </div>

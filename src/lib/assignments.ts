@@ -93,8 +93,8 @@ export async function countedAttempts(a: AssignmentRow, studentIds: string[]) {
       .filter((x) => belongs(x, sid))
       .sort((p, q) => p.deadline.getTime() - q.deadline.getTime() || p.createdAt.getTime() - q.createdAt.getTime());
     const got = new Map<string, Counted[]>(mine.map((x) => [x.id, []]));
-    const full = (x: (typeof mine)[number]) =>
-      got.get(x.id)!.length >= x.minAttempts || !!x.overrides.find((o) => o.studentId === sid)?.done;
+    // Müəllimin "etmiş/etməmiş say" qeydi yalnız statusu dəyişir – cəhdlərin hansı tapşırığa sayılmasına təsir etmir
+    const full = (x: (typeof mine)[number]) => got.get(x.id)!.length >= x.minAttempts;
     for (const r of rows) {
       if (r.studentId !== sid || !countsForRanking(r._count.answers, r.totalScore)) continue;
       const ok = mine.filter((x) => x.createdAt <= r.startedAt && r.finishedAt! <= x.deadline);

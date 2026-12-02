@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SharedPanel } from "@/components/SharedQuestions";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, errMsg, useFetch } from "@/lib/api";
@@ -41,7 +42,7 @@ export default function StudentGroupPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const { data: g, loading, error, reload } = useFetch<GroupData>(`/api/groups/${id}`);
-  const [tab, setTab] = useState<"feed" | "topics" | "tests" | "monthly" | "videos" | "members">("feed");
+  const [tab, setTab] = useState<"feed" | "topics" | "tests" | "monthly" | "shared" | "videos" | "members">("feed");
   const { begin: run, starting, node } = useTestRunner(() => reload());
   const begin = (p: TestPackageLite) => run(p);
 
@@ -51,7 +52,7 @@ export default function StudentGroupPage() {
     const q = new URLSearchParams(window.location.search);
     const t = q.get("tab");
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (t === "tests" || t === "topics" || t === "videos" || t === "feed") setTab(t);
+    if (t === "tests" || t === "topics" || t === "videos" || t === "feed" || t === "shared") setTab(t);
   }, []);
   useEffect(() => {
     if (!g) return;
@@ -122,6 +123,7 @@ export default function StudentGroupPage() {
               { id: "topics" as const, label: "Mövzular" },
               { id: "tests", label: "Testlər", count: g.testPackages.length },
               ...(g.isMember && g.testPackages.some((p) => p.isMonthly) ? [{ id: "monthly" as const, label: "Aylıq sınaq" }] : []),
+              ...(g.isMember ? [{ id: "shared" as const, label: "Aktiv suallar" }] : []),
               { id: "videos", label: "Videolar", count: g.videoPackages.length },
               { id: "members", label: "Üzvlər", count: g.members.length },
             ]}
@@ -168,6 +170,7 @@ export default function StudentGroupPage() {
             ))}
 
           {tab === "monthly" && <MonthlyTable groupId={g.id} attemptBase="/student/attempts" />}
+          {tab === "shared" && <SharedPanel groupId={g.id} />}
 
           {tab === "videos" &&
             (g.videoPackages.length === 0 ? (

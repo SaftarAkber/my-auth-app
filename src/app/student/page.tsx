@@ -55,7 +55,7 @@ export default function StudentHome() {
   const teachers = useFetch<{ teachers: TeacherCardData[] }>("/api/teacher/public");
   const hero = useFetch<{ slides: HeroSlideData[] }>("/api/hero");
   const notes = useFetch<{ items: Notice[] }>("/api/notifications");
-  const retakes = useFetch<{ retakes: { id: string; teacher: string; package: { id: string; name: string } }[] }>("/api/retakes");
+  const retakes = useFetch<{ retakes: { id: string; teacher: string; continues?: boolean; package: { id: string; name: string } }[] }>("/api/retakes");
 
   const { start, starting } = useStartTest();
   const [taking, setTaking] = useState<{ name: string; data: AttemptStart } | null>(null);
@@ -106,7 +106,7 @@ export default function StudentHome() {
                 <button className="btn-primary btn-sm" onClick={() => resume(running[0])} disabled={starting === running[0].package.id}>Davam et</button>
               </TodayCard>
             ) : retake ? (
-              <TodayCard tone="sky" icon="retry" kicker="Yenidən işlə" title={retake.package.name} meta={`${retake.teacher} yenidən işləməyə icazə verdi`}>
+              <TodayCard tone="sky" icon="retry" kicker="Yenidən işlə" title={retake.package.name} meta={retake.continues ? `${retake.teacher}: boş qalan sualları yaz` : `${retake.teacher} yenidən işləməyə icazə verdi`}>
                 <button className="btn-primary btn-sm" onClick={() => resume({ package: retake.package } as Attempt)} disabled={starting === retake.package.id}>Davam et</button>
               </TodayCard>
             ) : (
