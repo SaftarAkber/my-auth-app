@@ -26,16 +26,19 @@ interface TopicData {
 /** Tələbə: mövzu açılanda birinci Kitabxana görünür; sonra bağlı testlər və videolar */
 export default function StudentTopicPage() {
   const { id } = useParams<{ id: string }>();
-  const g = useSearchParams().get("g");
+  const sp = useSearchParams();
+  const g = sp.get("g");
+  const fromTopics = sp.get("from") === "topics";
   const { data, loading, error, reload } = useFetch<TopicData>(`/api/topics/${id}`);
   const [tab, setTab] = useState<"library" | "tests" | "videos">("library");
   const { begin: run, starting, node } = useTestRunner(() => reload());
 
   const t = data?.topic;
   const back = useMemo(() => {
+    if (fromTopics) return { href: "/student/topics", name: "Mövzular" };
     const grp = (t?.groups ?? []).find((x) => x.id === g) ?? t?.groups[0];
     return grp ? { href: `/student/groups/${grp.id}`, name: grp.name } : { href: "/student/teacher", name: "Qruplar" };
-  }, [t, g]);
+  }, [t, g, fromTopics]);
 
   const begin = (p: TestPackageLite) => run(p);
   const banks = (t?.tests ?? []).filter((p) => p.isBank);

@@ -18,7 +18,7 @@ interface TopicItem {
 }
 
 /** Qrupun “Mövzular” tabı: müəllim yaradır, sıralayır; tələbə dərc olunmuşları görür. */
-export default function TopicList({ groupId }: { groupId?: string }) {
+export default function TopicList({ groupId, fromTopics }: { groupId?: string; fromTopics?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const { data, loading, error, reload } = useFetch<{ topics: TopicItem[]; owner: boolean; myGroups?: { id: string; name: string }[] }>(groupId ? `/api/topics?groupId=${groupId}` : "/api/topics");
@@ -29,7 +29,7 @@ export default function TopicList({ groupId }: { groupId?: string }) {
 
   const owner = !!data?.owner;
   const topics = data?.topics ?? [];
-  const href = (id: string) => `/${owner ? "teacher" : "student"}/topics/${id}${groupId ? `?g=${groupId}` : "?from=topics"}`;
+  const href = (id: string) => `/${owner ? "teacher" : "student"}/topics/${id}${groupId ? `?g=${groupId}${fromTopics ? "&from=topics" : ""}` : "?from=topics"}`;
 
   async function create() {
     if (!title.trim()) return;
@@ -62,7 +62,7 @@ export default function TopicList({ groupId }: { groupId?: string }) {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      {!fromTopics && <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">Mövzular</h2>
           <p className="text-sm text-muted">Hər mövzuda müəllimin qeydləri, testləri və videoları bir yerdə</p>
@@ -72,7 +72,7 @@ export default function TopicList({ groupId }: { groupId?: string }) {
             <Icon name="plus" size={16} /> Yeni mövzu
           </button>
         )}
-      </div>
+      </div>}
 
       {topics.length === 0 ? (
         <Empty

@@ -383,6 +383,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
             items: [
               { href: "/student/my-tests", label: t("tests"), icon: "file", match: ["/student/my-tests", "/student/attempts", "/student/results"] },
               { href: "/student/assignments", label: t("tasks"), icon: "checklist", badge: tasks },
+              { href: "/student/topics", label: t("topics"), icon: "book", match: ["/student/topics"] },
               { href: `${me}?tab=results`, label: "Nəticələrim", icon: "trophy" },
               { href: "/student/pinned", label: "Saxlanmış suallar", icon: "pin" },
             ],
@@ -449,7 +450,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
       ? [
           { href: "/student", label: t("home"), icon: "home", exact: true },
           { href: "/student/teacher", label: t("groups"), icon: "users", match: ["/student/teacher", "/student/groups"] },
-          { href: "/student/my-tests", label: "Məşq", icon: "checklist", match: ["/student/my-tests", "/student/assignments", "/student/attempts", "/student/results", "/student/pinned"], badge: tasks },
+          { href: "/student/my-tests", label: "Məşq", icon: "checklist", match: ["/student/my-tests", "/student/assignments", "/student/attempts", "/student/results", "/student/pinned", "/student/topics"], badge: tasks },
           { href: "#", label: "Kəşf", icon: "globe", sheet: sections[3].items },
           { href: me, label: t("profile"), icon: "user", exact: true },
         ]

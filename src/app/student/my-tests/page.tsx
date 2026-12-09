@@ -82,7 +82,7 @@ export default function MyTestsPage() {
       <PageHeader
         title="Testlərim"
         subtitle="Bütün cəhdləriniz və nəticələriniz"
-        actions={<div className="flex flex-wrap gap-2"><Link href="/student/pinned" className="btn-secondary btn-sm"><Icon name="pin" size={14} /> Saxlanmış suallar</Link><Link href="/student/reports" className="btn-secondary btn-sm"><Icon name="flag" size={14} /> Bildirdiyim suallar</Link></div>}
+        actions={<div className="flex flex-wrap gap-2"><Link href="/student/topics" className="btn-secondary btn-sm"><Icon name="book" size={14} /> Mövzular</Link><Link href="/student/pinned" className="btn-secondary btn-sm"><Icon name="pin" size={14} /> Saxlanmış suallar</Link><Link href="/student/reports" className="btn-secondary btn-sm"><Icon name="flag" size={14} /> Bildirdiyim suallar</Link></div>}
       />
 
       {tasks.data && (nextTask ? (
