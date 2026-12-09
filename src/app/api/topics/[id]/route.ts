@@ -22,7 +22,7 @@ export async function GET(_: NextRequest, { params }: Ctx) {
         prisma.topic.findUnique({
           where: { id },
           select: {
-            id: true, title: true, content: true, isPublished: true, visibility: true, updatedAt: true,
+            id: true, title: true, content: true, isPublished: true, visibility: true, updatedAt: true, app: true,
             groups: { select: { group: { select: { id: true, name: true } } } },
             tests: { where: { package: { deletedAt: null } }, orderBy: { order: "asc" }, select: { package: { select: testLiteSelect() } } },
             videos: { orderBy: { order: "asc" }, select: { video: { select: { ...videoLiteSelect, isActive: true } } } },
@@ -52,7 +52,7 @@ export async function GET(_: NextRequest, { params }: Ctx) {
     const topic = await prisma.topic.findUnique({
       where: { id },
       select: {
-        id: true, title: true, content: true, updatedAt: true,
+        id: true, title: true, content: true, updatedAt: true, app: true,
         teacher: { select: { id: true, name: true, photo: true } },
         groups: { where: { groupId: { in: gids } }, select: { group: { select: { id: true, name: true } } } },
         tests: {
@@ -95,7 +95,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (topic.teacherId !== teacherId) return forbidden();
 
     const b = await req.json().catch(() => ({}));
-    const data: { title?: string; content?: string; isPublished?: boolean; visibility?: "PUBLIC" | "GROUP_ONLY" } = {};
+    const data: { title?: string; content?: string; isPublished?: boolean; visibility?: "PUBLIC" | "GROUP_ONLY"; app?: string | null } = {};
+    // Mövzuya bağlı tətbiq: hələlik yalnız Word
+    if (b.app !== undefined) data.app = b.app === "word" ? "word" : null;
     if (b.title !== undefined) {
       const title = typeof b.title === "string" ? b.title.trim().slice(0, 120) : "";
       if (!title) return NextResponse.json({ error: "Mövzunun adını yazın" }, { status: 400 });

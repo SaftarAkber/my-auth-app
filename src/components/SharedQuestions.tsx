@@ -5,6 +5,7 @@ import { api, errMsg, useFetch } from "@/lib/api";
 import { cx, timeAgo } from "@/lib/format";
 import { Avatar, Empty, ErrorBox, Icon, SkeletonList, Spinner, useConfirm, useToast } from "@/components/ui";
 import QuestionImage from "@/components/QuestionImage";
+import ItemComments, { type ItemComment } from "@/components/ItemComments";
 
 /* "Aktiv baxılan suallar": dərs zamanı hamı eyni suala baxsın deyə qrupa göndərilən suallar.
    Sual bankında hər kəsə fərqli suallar düşdüyü üçün kimsə öz testindəki sualı buraya göndərir.
@@ -19,6 +20,9 @@ interface SharedItem {
   answer: string | null;
   answerBy: string | null;
   isCorrect: boolean | null;
+  /** Tələbə bu paketin testini hələ bitirməyib – cavab gizlidir */
+  locked: boolean;
+  comments: ItemComment[];
 }
 interface Sender { user: { id: string; name: string; photo: string | null; teacher: boolean }; items: SharedItem[] }
 interface Data { me: string; moderator: boolean; senders: Sender[] }
@@ -103,7 +107,7 @@ export function SharedPanel({ groupId }: { groupId: string }) {
           {current && (
             <div className="space-y-4">
               {current.items.map((it, i) => (
-                <SharedCard key={it.id} item={it} n={i + 1} onRemove={() => remove(it.id)} />
+                <SharedCard key={it.id} item={it} n={i + 1} onRemove={() => remove(it.id)} moderator={!!data?.moderator} onChanged={reload} />
               ))}
             </div>
           )}
@@ -113,7 +117,7 @@ export function SharedPanel({ groupId }: { groupId: string }) {
   );
 }
 
-function SharedCard({ item, n, onRemove }: { item: SharedItem; n: number; onRemove: () => void }) {
+function SharedCard({ item, n, onRemove, moderator, onChanged }: { item: SharedItem; n: number; onRemove: () => void; moderator: boolean; onChanged: () => void }) {
   const [show, setShow] = useState(false);
   const q = item.question;
   return (
@@ -153,6 +157,9 @@ function SharedCard({ item, n, onRemove }: { item: SharedItem; n: number; onRemo
           })}
         </ul>
       )}
+      {item.locked ? (
+        <p className="mt-4 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted"><Icon name="lock" size={14} /> Bu testi bitirəndən sonra cavabı burada görəcəksiniz.</p>
+      ) : (
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <button type="button" className="btn-secondary btn-sm" onClick={() => setShow((v) => !v)}>
           <Icon name={show ? "eyeOff" : "eye"} size={14} /> {show ? "Cavabı gizlət" : "Cavabı göstər"}
@@ -164,6 +171,8 @@ function SharedCard({ item, n, onRemove }: { item: SharedItem; n: number; onRemo
           : item.isCorrect === false ? <span className="badge-bad">{item.answerBy} səhv cavab verib</span> : null
         )}
       </div>
+      )}
+      <ItemComments target={{ sharedId: item.id }} comments={item.comments} canEdit={moderator} onChanged={onChanged} hint="İzah yazın – qrupdakı hamı görəcək. Link, şəkil və video da əlavə edə bilərsiniz." />
     </article>
   );
 }

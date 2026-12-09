@@ -24,13 +24,14 @@ export async function GET(req: NextRequest) {
     if (me.role !== "TEACHER" && me.role !== "ADMIN") return forbidden();
 
     const studentId = req.nextUrl.searchParams.get("studentId");
+    const nameQ = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
     const where: Prisma.PinnedQuestionWhereInput = {
       question: { package: { deletedAt: null } },
-      student: { deletedAt: null },
+      student: { deletedAt: null, ...(nameQ ? { name: { contains: nameQ, mode: "insensitive" as const } } : {}) },
       ...(studentId ? { studentId } : {}),
     };
     if (me.role === "TEACHER") {
-      where.student = { deletedAt: null, groupMembers: { some: { group: { teacherId: me.id } } } };
+      where.student = { deletedAt: null, groupMembers: { some: { group: { teacherId: me.id } } }, ...(nameQ ? { name: { contains: nameQ, mode: "insensitive" } } : {}) };
       where.question = {
         package: {
           deletedAt: null,

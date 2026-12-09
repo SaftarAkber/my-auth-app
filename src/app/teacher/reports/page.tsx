@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, errMsg, useFetch } from "@/lib/api";
 import { cx, timeAgo, fmtDateTime } from "@/lib/format";
+import ItemComments, { type ItemComment } from "@/components/ItemComments";
 import { Avatar, Empty, ErrorBox, Icon, PageHeader, SkeletonList, Tabs, useConfirm, useToast } from "@/components/ui";
 
 interface Report {
@@ -15,6 +16,7 @@ interface Report {
   attemptId: string | null;
   number: number | null;
   student: { id: string; name: string; photo: string | null };
+  comments: ItemComment[];
   question: { id: string; text: string; isActive: boolean; package: { id: string; name: string; collectionId: string | null } };
 }
 type Status = "open" | "resolved" | "all";
@@ -139,7 +141,8 @@ function Reports() {
             {items.map((r) => {
               const href = editHref(r);
               return (
-                <li key={r.id} className={cx("flex flex-col gap-3 p-4 sm:flex-row sm:items-start", r.resolvedAt && "bg-surface-2/40")}>
+                <li key={r.id} className={cx("p-4", r.resolvedAt && "bg-surface-2/40")}>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                   <Link href={`/u/${r.student.id}`} className="flex shrink-0 items-center gap-2.5 sm:w-48">
                     <Avatar src={r.student.photo} name={r.student.name} size={36} />
                     <span className="min-w-0">
@@ -162,6 +165,10 @@ function Reports() {
                       <button type="button" className="btn-secondary btn-sm" onClick={() => resolve(r, true)}><Icon name="check" size={14} /> Həll olundu</button>
                     )}
                     <button type="button" className="btn-icon text-muted hover:!text-bad" aria-label="Sil" title="Sil" onClick={() => remove(r)}><Icon name="trash" size={16} /></button>
+                  </div>
+                  </div>
+                  <div className="sm:pl-[204px]">
+                    <ItemComments target={{ reportId: r.id }} comments={r.comments} canEdit onChanged={reload} hint={`Cavabınızı yalnız ${r.student.name} görəcək. Məs.: sual düzgündür, belə həll olunur… Link, şəkil, video əlavə edə bilərsiniz.`} />
                   </div>
                 </li>
               );

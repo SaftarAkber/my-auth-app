@@ -60,6 +60,7 @@ model User {
 
   @@map("users")
   reviewComments   ReviewComment[]
+  itemComments     ItemComment[]
   assignments      Assignment[]
   assignmentExempts AssignmentExempt[]
   assignmentRewards AssignmentReward[]
@@ -316,6 +317,7 @@ model Video {
 
   @@map("videos")
   reviewComments ReviewComment[]
+  itemComments   ItemComment[]
 }
 
 model VideoGroup {
@@ -624,6 +626,8 @@ model Topic {
   // PUBLIC – hərkəsə açıq; GROUP_ONLY – yalnız seçilmiş qruplara (TopicGroup)
   visibility  ContentVisibility @default(GROUP_ONLY)
   order       Int      @default(0)
+  /// Mövzuya bağlı tədris tətbiqi (məs. "word") – tələbə mövzudan açır
+  app         String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   teacherId   String
@@ -830,10 +834,33 @@ model QuestionReport {
   question   Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
   attempt    StudentAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
   student    User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  comments   ItemComment[]
 
   @@index([packageId])
   @@index([questionId])
   @@map("question_reports")
+}
+
+/// Müəllim şərhi: "Aktiv suallar" panelindəki suala (qrupun hamısı görür) və ya bildirilən suala (yalnız bildirən tələbə görür)
+model ItemComment {
+  id         String          @id @default(cuid())
+  sharedId   String?
+  reportId   String?
+  teacherId  String
+  text       String          @default("")
+  images     String[]        @default([])
+  videoId    String?
+  youtubeUrl String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  shared     SharedQuestion? @relation(fields: [sharedId], references: [id], onDelete: Cascade)
+  report     QuestionReport? @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  teacher    User            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  video      Video?          @relation(fields: [videoId], references: [id], onDelete: SetNull)
+
+  @@index([sharedId])
+  @@index([reportId])
+  @@map("item_comments")
 }
 
 // Tək-tək seçilmiş tapşırığın tələbələri (sonradan qrupa qoşulanlar bu tapşırığı almır)
@@ -906,6 +933,7 @@ model SharedQuestion {
   group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
   question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments   ItemComment[]
 
   @@unique([groupId, questionId, userId])
   @@index([groupId, createdAt])

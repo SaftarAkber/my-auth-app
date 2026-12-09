@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { forbidden, notFound, serverError, teacherOwnsTestPackage, unauthorized } from "@/lib/guards";
+import { ITEM_COMMENT_SELECT } from "@/lib/reviewComments";
 
 /**
  * Qrupun "Aktiv baxılan suallar" paneli: dərs zamanı kimsə öz testindən (və ya müəllim istənilən tələbənin testindən)
@@ -48,10 +49,21 @@ export async function GET(req: NextRequest) {
         id: true, createdAt: true, attemptId: true, userId: true,
         user: { select: { id: true, name: true, photo: true, role: true } },
         question: {
-          select: { id: true, text: true, type: true, options: true, imageUrl: true, correctAnswer: true, package: { select: { name: true } } },
+          select: { id: true, text: true, type: true, options: true, imageUrl: true, correctAnswer: true, packageId: true, package: { select: { name: true } } },
         },
+        comments: { orderBy: { createdAt: "asc" }, select: ITEM_COMMENT_SELECT },
       },
     });
+    // Tələbə həmin paketin testini hələ bitirməyibsə, düzgün cavab (və göndərənin cavabı) ona göstərilmir:
+    // sual test zamanı göndərilə bilər, cavab paneldən testə köçürülməsin.
+    let finished: Set<string> | null = null;
+    if (me.role === "STUDENT") {
+      const pkgIds = [...new Set(rows.map((r) => r.question.packageId))];
+      const done = pkgIds.length
+        ? await prisma.studentAttempt.findMany({ where: { studentId: me.id, packageId: { in: pkgIds }, finishedAt: { not: null } }, select: { packageId: true }, distinct: ["packageId"] })
+        : [];
+      finished = new Set(done.map((d) => d.packageId));
+    }
     const withAttempt = rows.filter((r) => r.attemptId);
     const answers = withAttempt.length
       ? await prisma.studentAnswer.findMany({
@@ -63,8 +75,11 @@ export async function GET(req: NextRequest) {
 
     const senders: { user: { id: string; name: string; photo: string | null; teacher: boolean }; items: unknown[] }[] = [];
     for (const r of rows) {
-      const a = r.attemptId ? ans.get(`${r.attemptId}:${r.question.id}`) : undefined;
+      const locked = finished !== null && !finished.has(r.question.packageId);
+      const a = !locked && r.attemptId ? ans.get(`${r.attemptId}:${r.question.id}`) : undefined;
       const item = {
+        locked,
+        comments: r.comments,
         id: r.id,
         createdAt: r.createdAt,
         canDelete: acc.moderator || r.userId === me.id,
@@ -75,7 +90,7 @@ export async function GET(req: NextRequest) {
           type: r.question.type,
           options: Array.isArray(r.question.options) ? (r.question.options as string[]) : null,
           imageUrl: r.question.imageUrl,
-          correctAnswer: r.question.correctAnswer,
+          correctAnswer: locked ? null : r.question.correctAnswer,
         },
         answer: a?.answer ?? null,
         answerBy: a?.attempt.student.name ?? null,
@@ -111,11 +126,12 @@ export async function POST(req: NextRequest) {
       const a = await prisma.studentAttempt.findUnique({ where: { id: attemptId }, select: { id: true, studentId: true, packageId: true, finishedAt: true, questionIds: true } });
       const hasQ = a && a.packageId === q.packageId && (a.questionIds.length ? a.questionIds.includes(q.id) : true);
       if (!a || !hasQ) return NextResponse.json({ error: "Sual bu cəhddə deyil" }, { status: 400 });
-      if (me.role === "STUDENT" && (a.studentId !== me.id || !a.finishedAt)) return forbidden();
+      // Tələbə öz cəhdindən göndərir – test hələ davam edirsə də olar (sualı soruşmaq üçün)
+      if (me.role === "STUDENT" && a.studentId !== me.id) return forbidden();
       if (me.role === "TEACHER" && !(await teacherOwnsTestPackage(me.id, q.packageId))) return forbidden();
       att = a.id;
     } else if (me.role === "STUDENT") {
-      return NextResponse.json({ error: "Yalnız bitirdiyiniz testin sualını göndərə bilərsiniz" }, { status: 400 });
+      return NextResponse.json({ error: "Yalnız öz testinizdəki sualı göndərə bilərsiniz" }, { status: 400 });
     } else if (me.role === "TEACHER" && !(await teacherOwnsTestPackage(me.id, q.packageId))) {
       return forbidden();
     }

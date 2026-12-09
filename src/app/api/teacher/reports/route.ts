@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTeacher, serverError } from "@/lib/guards";
 import { teacherReportsWhere } from "@/lib/reports";
 import { dayRange } from "@/lib/dateRange";
+import { ITEM_COMMENT_SELECT } from "@/lib/reviewComments";
 
 /**
  * Müəllim: tələbələrin bildirdiyi suallar.
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
         select: {
           id: true, text: true, createdAt: true, resolvedAt: true, attemptId: true,
           student: { select: { id: true, name: true, photo: true } },
+          comments: { orderBy: { createdAt: "asc" }, select: ITEM_COMMENT_SELECT },
           question: {
             select: {
               id: true, text: true, order: true, isActive: true,

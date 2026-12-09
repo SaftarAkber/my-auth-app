@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { api, errMsg, useFetch } from "@/lib/api";
 import { cx, fmtDateTime } from "@/lib/format";
-import { Avatar, Empty, ErrorBox, Icon, SkeletonList, useToast } from "@/components/ui";
+import { Avatar, Empty, ErrorBox, Icon, SkeletonList, useConfirm, useToast } from "@/components/ui";
 import QuestionImage from "@/components/QuestionImage";
 import { ShareButton } from "@/components/SharedQuestions";
 
@@ -31,13 +32,30 @@ interface Pin {
  * viewer="teacher": tələbələrin saxladıqları (studentId verilsə – yalnız o tələbə), kim saxlayıb və nə cavab verib.
  */
 export default function PinnedList({ viewer, studentId }: { viewer: "student" | "teacher"; studentId?: string }) {
-  const url = viewer === "teacher" ? `/api/pins${studentId ? `?studentId=${studentId}` : ""}` : "/api/pins";
+  const [qInput, setQInput] = useState("");
+  const [nameQ, setNameQ] = useState("");
+  useEffect(() => { const t = setTimeout(() => setNameQ(qInput.trim()), 300); return () => clearTimeout(t); }, [qInput]);
+  const search = viewer === "teacher" && !studentId;
+  const params = new URLSearchParams();
+  if (studentId) params.set("studentId", studentId);
+  if (search && nameQ) params.set("q", nameQ);
+  const url = viewer === "teacher" ? `/api/pins${params.size ? `?${params}` : ""}` : "/api/pins";
   const { data, loading, error, reload } = useFetch<{ items: Pin[] }>(url);
   const toast = useToast();
+  const confirm = useConfirm();
 
-  async function unpin(id: string) {
+  /** Tələbə: öz sualını; müəllim: göstərilən tələbələrin (studentIds) saxladığını silir */
+  async function unpin(id: string, studentIds?: string[], who?: string) {
+    if (studentIds) {
+      const ok = await confirm({
+        title: "Saxlanmış sual silinsin?",
+        message: studentIds.length === 1 ? `Sual ${who ?? "tələbənin"} saxlanmış suallarından çıxarılacaq.` : `Sual ${studentIds.length} tələbənin saxlanmış suallarından çıxarılacaq.`,
+        confirmText: "Sil", danger: true,
+      });
+      if (!ok) return;
+    }
     try {
-      await api(`/api/questions/${id}/pin`, { method: "DELETE" });
+      await api(`/api/questions/${id}/pin${studentIds ? `?studentIds=${studentIds.join(",")}` : ""}`, { method: "DELETE" });
       toast.success("Saxlanmış suallardan çıxarıldı");
       reload();
     } catch (e) {
@@ -45,9 +63,17 @@ export default function PinnedList({ viewer, studentId }: { viewer: "student" | 
     }
   }
 
-  if (loading && !data) return <SkeletonList />;
+  const searchBox = search ? (
+    <div className="relative mb-4">
+      <Icon name="search" size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      <input className="input pl-10" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Tələbə adı ilə axtar…" aria-label="Tələbə adı ilə axtar" />
+    </div>
+  ) : null;
+
+  if (loading && !data) return <>{searchBox}<SkeletonList /></>;
   if (error || !data) return <ErrorBox message={error ?? "Xəta"} onRetry={reload} />;
   if (data.items.length === 0) {
+    if (search && nameQ) return <>{searchBox}<Empty icon="search" title="Tapılmadı" text={`“${nameQ}” adlı tələbənin saxlanmış sualı yoxdur.`} /></>;
     return viewer === "teacher" ? (
       <Empty icon="pin" title="Saxlanmış sual yoxdur" text="Tələbələr test işləyərkən “Yadda saxla” etdikləri suallar burada görünəcək." />
     ) : (
@@ -57,6 +83,7 @@ export default function PinnedList({ viewer, studentId }: { viewer: "student" | 
 
   return (
     <div className="space-y-4">
+      {searchBox}
       {data.items.map((q) => {
         const one = viewer === "teacher" && studentId ? q.students?.[0] : undefined;
         const shownAnswer = viewer === "student" ? q.myAnswer : one?.answer ?? null;
@@ -70,11 +97,15 @@ export default function PinnedList({ viewer, studentId }: { viewer: "student" | 
               {(viewer === "teacher" || (q.open && q.attemptId)) && (
                 <ShareButton questionId={q.id} attemptId={viewer === "student" ? q.attemptId : one?.attemptId} className="shrink-0" />
               )}
-              {viewer === "student" && (
-                <button type="button" className="btn-icon shrink-0 text-muted hover:!text-bad" aria-label="Saxlanmışlardan çıxar" title="Saxlanmışlardan çıxar" onClick={() => unpin(q.id)}>
-                  <Icon name="trash" size={16} />
-                </button>
-              )}
+              <button
+                type="button"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line text-muted transition hover:border-bad hover:text-bad"
+                aria-label="Saxlanmışlardan sil"
+                title={viewer === "student" ? "Saxlanmış suallarımdan sil" : (q.students?.length ?? 0) > 1 ? "Bu sualı göstərilən bütün tələbələrin saxlanmışlarından sil" : "Tələbənin saxlanmışlarından sil"}
+                onClick={() => (viewer === "student" ? unpin(q.id) : unpin(q.id, (q.students ?? []).map((s) => s.id), q.students?.[0]?.name))}
+              >
+                <Icon name="x" size={15} />
+              </button>
             </div>
             <h2 className="whitespace-pre-wrap break-words text-base font-bold leading-relaxed sm:text-lg">{q.text}</h2>
             <QuestionImage src={q.imageUrl} />
@@ -108,10 +139,19 @@ export default function PinnedList({ viewer, studentId }: { viewer: "student" | 
                       </>
                     );
                     const cls = "inline-flex items-center gap-1.5 rounded-full border border-line py-0.5 pl-0.5 pr-2.5 text-xs font-semibold";
-                    return s.attemptId ? (
-                      <Link key={s.id} href={`/teacher/attempts/${s.attemptId}#q-${q.id}`} className={cx(cls, "hover:border-brand/40")}>{chip}</Link>
-                    ) : (
-                      <span key={s.id} className={cls}>{chip}</span>
+                    return (
+                      <span key={s.id} className="inline-flex items-center">
+                        {s.attemptId ? (
+                          <Link href={`/teacher/attempts/${s.attemptId}#q-${q.id}`} className={cx(cls, "hover:border-brand/40")}>{chip}</Link>
+                        ) : (
+                          <span className={cls}>{chip}</span>
+                        )}
+                        {(q.students?.length ?? 0) > 1 && (
+                          <button type="button" className="ml-0.5 grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-bad/10 hover:text-bad" aria-label={`${s.name} – sil`} title={`${s.name} üçün sil`} onClick={() => unpin(q.id, [s.id], s.name)}>
+                            <Icon name="x" size={11} />
+                          </button>
+                        )}
+                      </span>
                     );
                   })}
                 </div>

@@ -42,7 +42,7 @@ function Linkified({ text }: { text: string }) {
 }
 
 /** Bir şərhin görünüşü: mətn, 30×30 şəkillər, video */
-function CommentView({ c, children }: { c: ReviewComment; children?: React.ReactNode }) {
+export function CommentView({ c, children }: { c: Pick<ReviewComment, "text" | "images" | "youtubeUrl" | "video">; children?: React.ReactNode }) {
   const [open, setOpen] = useState<number | null>(null);
   const videoUrl = c.video?.url ?? c.youtubeUrl;
   const media: MediaItem[] = [
@@ -80,11 +80,11 @@ function CommentView({ c, children }: { c: ReviewComment; children?: React.React
   );
 }
 
-type Draft = { text: string; images: string[]; scope: "ATTEMPT" | "WRONG_ALL"; videoId: string; youtubeUrl: string };
-const empty = (wrong: boolean): Draft => ({ text: "", images: [], scope: wrong ? "WRONG_ALL" : "ATTEMPT", videoId: "", youtubeUrl: "" });
+export type Draft = { text: string; images: string[]; scope: "ATTEMPT" | "WRONG_ALL"; videoId: string; youtubeUrl: string };
+export const emptyDraft = (wrong: boolean): Draft => ({ text: "", images: [], scope: wrong ? "WRONG_ALL" : "ATTEMPT", videoId: "", youtubeUrl: "" });
 
 /** Müəllim: şərh yazma / redaktə forması */
-function Editor({ initial, wrong, onSave, onCancel }: { initial: Draft; wrong: boolean; onSave: (d: Draft) => Promise<void>; onCancel: () => void }) {
+export function Editor({ initial, wrong, onSave, onCancel, scopes = true, placeholder }: { initial: Draft; wrong: boolean; onSave: (d: Draft) => Promise<void>; onCancel: () => void; scopes?: boolean; placeholder?: string }) {
   const toast = useToast();
   const [d, setD] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -129,7 +129,7 @@ function Editor({ initial, wrong, onSave, onCancel }: { initial: Draft; wrong: b
         className="input min-h-20 text-sm"
         value={d.text}
         onChange={(e) => setD({ ...d, text: e.target.value })}
-        placeholder="Məs.: Klasterlərin sayını yuxarı yuvarlaqlaşdır. Kitab, səh. 45. Link də yaza bilərsiniz."
+        placeholder={placeholder ?? "Məs.: Klasterlərin sayını yuxarı yuvarlaqlaşdır. Kitab, səh. 45. Link də yaza bilərsiniz."}
         maxLength={2000}
         autoFocus
       />
@@ -166,12 +166,12 @@ function Editor({ initial, wrong, onSave, onCancel }: { initial: Draft; wrong: b
       {videoMode === "yt" && (
         <input className="input text-sm" value={d.youtubeUrl} onChange={(e) => setD({ ...d, youtubeUrl: e.target.value })} placeholder="https://www.youtube.com/watch?v=…" />
       )}
-      <div className="flex flex-col gap-1 text-xs">
+      {scopes && <div className="flex flex-col gap-1 text-xs">
         <label className="flex items-center gap-2"><input type="radio" checked={d.scope === "ATTEMPT"} onChange={() => setD({ ...d, scope: "ATTEMPT" })} /> Yalnız bu tələbəyə</label>
         <label className={cx("flex items-center gap-2", !wrong && "opacity-80")}>
           <input type="radio" checked={d.scope === "WRONG_ALL"} onChange={() => setD({ ...d, scope: "WRONG_ALL" })} /> Bu sualı səhv edən hamıya
         </label>
-      </div>
+      </div>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost btn-sm" onClick={onCancel} disabled={busy}>Ləğv et</button>
         <button type="button" className="btn-primary btn-sm" onClick={save} disabled={busy || uploading > 0}>{busy ? <Spinner /> : "Yadda saxla"}</button>
@@ -255,7 +255,7 @@ export default function QuestionComments({
         ),
       )}
       {canEdit && (adding ? (
-        <Editor initial={empty(wrong)} wrong={wrong} onSave={create} onCancel={() => setAdding(false)} />
+        <Editor initial={emptyDraft(wrong)} wrong={wrong} onSave={create} onCancel={() => setAdding(false)} />
       ) : (
         <button
           type="button"

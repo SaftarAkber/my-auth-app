@@ -34,7 +34,7 @@ interface ReviewAttempt {
   }[];
 }
 
-export default function AttemptReview({ id, back, viewer = "student", embedded = false, onlyWrong = false }: {
+export default function AttemptReview({ id, back, viewer = "student", embedded = false, onlyWrong: onlyWrongProp = false }: {
   id: string; back: string; viewer?: "student" | "teacher";
   /** Başqa səhifənin içində: başlıq və nəticə kartı göstərilmir */
   embedded?: boolean;
@@ -47,6 +47,10 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
   const router = useRouter();
   const toast = useToast();
   const canEdit = !!cm.data?.canEdit;
+  // "Yalnız səhvlər və boşlar" düyməsi (?wrong=1 ilə açılanda – dərhal aktiv)
+  const [onlyWrong, setOnlyWrong] = useState(onlyWrongProp);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("wrong") === "1") setOnlyWrong(true); }, []);
   const drafts = cm.data?.drafts ?? 0;
   const [sending, setSending] = useState(false);
   // Göndərilməmiş şərh varsa səhifədən çıxanda soruşulur: göndər / saxla / sil
@@ -179,14 +183,16 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
   const pct = percent(a.score, a.totalScore);
   const pending = a.answers.filter((x) => x.status === "PENDING").length;
   // Cavabsız suallar (yalnız təkrarsız testlərdə gəlir) cavablarla birlikdə sual sırasına düzülür
-  const rows = [
+  const rows0 = [
     ...a.answers.map((r) => ({ ...r, blank: false })),
     ...(a.blanks ?? []).map((q) => ({
       id: `blank-${q.id}`, answer: "", isCorrect: false, status: "APPROVED" as const, teacherComment: null, overridden: false, question: q, blank: true,
     })),
-  ]
-    .sort((x, y) => x.question.order - y.question.order)
-    .filter((r) => !onlyWrong || r.blank || (r.status !== "PENDING" && !r.isCorrect));
+  ].sort((x, y) => x.question.order - y.question.order);
+  const isWrong = (r: (typeof allRows)[number]) => r.blank || (r.status !== "PENDING" && !r.isCorrect);
+  const allRows = rows0;
+  const wrongCount = allRows.filter(isWrong).length;
+  const rows = onlyWrong ? allRows.filter(isWrong) : allRows;
 
   const comments = cm.data?.comments ?? [];
   const isOwnerView = viewer === "student" && a.student.id === user?.id && !!a.finishedAt;
@@ -217,6 +223,20 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
           </div>
         </div>
         <div className="mt-4"><ProgressBar value={pct} tone={pct >= 70 ? "ok" : pct >= 40 ? "warn" : "bad"} /></div>
+        {a.finishedAt && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyWrong((v) => !v)}
+              aria-pressed={onlyWrong}
+              className={cx("btn-sm", onlyWrong ? "btn-primary" : "btn-secondary")}
+              disabled={wrongCount === 0 && !onlyWrong}
+            >
+              <Icon name={onlyWrong ? "menu" : "filter"} size={14} /> {onlyWrong ? "Bütün sualları göstər" : `Yalnız səhvlər və boşlar (${wrongCount})`}
+            </button>
+            {wrongCount === 0 && <span className="text-sm font-semibold text-ok">Səhv və boş sual yoxdur</span>}
+          </div>
+        )}
         {a.rewardGranted && a.rewardCoins > 0 && (
           <p className="mt-3 inline-flex items-center gap-2 rounded-md border border-line bg-tint px-3 py-1 text-sm font-bold"><Icon name="coin" size={14} /> Müəllimdən +{a.rewardCoins} coin</p>
         )}
@@ -226,6 +246,7 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
       </section>}
 
       <div className="space-y-4">
+        {onlyWrong && rows.length === 0 && <p className="card p-6 text-center text-sm text-muted">Səhv və boş sual yoxdur.</p>}
         {rows.map((r, i) => {
           const q = r.question;
           const state = r.blank ? "blank" : r.status === "PENDING" ? "pending" : r.isCorrect ? "ok" : "bad";
@@ -244,7 +265,7 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
               )}
             >
               <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="text-xs font-bold uppercase tracking-wide text-muted">Sual {a.numbers?.[q.id] ?? i + 1}</span>
+                <span className="text-xs font-bold uppercase tracking-wide text-muted">Sual {a.numbers?.[q.id] ?? allRows.indexOf(r) + 1}</span>
                 {a.finishedAt && (viewer === "teacher" || a.student.id === user?.id) && (
                   <ShareButton questionId={q.id} attemptId={a.id} className="ml-auto" />
                 )}
@@ -294,7 +315,7 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
               {(isOwnerView || canEdit) && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                   {isOwnerView && (
-                    <button type="button" className="btn-ghost btn-sm text-muted" onClick={() => setReport({ questionId: q.id, n: a.numbers?.[q.id] ?? i + 1 })}>
+                    <button type="button" className="btn-ghost btn-sm text-muted" onClick={() => setReport({ questionId: q.id, n: a.numbers?.[q.id] ?? allRows.indexOf(r) + 1 })}>
                       <Icon name="flag" size={14} /> Səhv bildir
                     </button>
                   )}
@@ -367,6 +388,7 @@ export default function AttemptReview({ id, back, viewer = "student", embedded =
           </button>
         }
       >
+        <p className="mb-2 flex gap-2 rounded-lg bg-[#fbf3d0] px-3 py-2 text-xs leading-relaxed text-ink"><Icon name="info" size={14} className="mt-0.5 shrink-0 text-warn" /> <span>Yalnız sualın özündə səhv olduğunu düşünürsünüzsə bildirin. Sualı başa düşmürsünüzsə və ya soruşmaq istəyirsinizsə, “Ortaq baxışa göndər” düyməsi ilə qrupun “Aktiv suallar” bölməsinə göndərin.</span></p>
         <p className="mb-2 text-sm text-muted">Sualda nə səhvdir? Məsələn: düzgün cavab yanlış göstərilib, variantlar təkrarlanır, şəkil görünmür.</p>
         <textarea className="input min-h-[96px]" maxLength={1000} value={reportText} onChange={(e) => setReportText(e.target.value)} placeholder="Qısa yazın (istəyə bağlı)" />
       </Modal>
