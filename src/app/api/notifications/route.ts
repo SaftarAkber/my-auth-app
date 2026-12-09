@@ -204,6 +204,16 @@ export async function GET() {
         g.qs.add(c.questionId);
         byAttempt.set(c.attemptId, g);
       }
+      // Müəllim bildirdiyim suala cavab yazıb (yalnız mənə)
+      const repReplies = await prisma.itemComment.findMany({
+        where: { createdAt: { gte: since }, report: { studentId: user.id } },
+        select: { id: true, createdAt: true, report: { select: { question: { select: { package: { select: { name: true } } } } } } },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+      });
+      for (const c of repReplies) {
+        items.push({ id: `rr${c.id}`, text: `Müəllim bildirdiyiniz suala cavab yazdı: “${c.report?.question.package.name ?? "Test"}”`, href: "/student/reports", at: iso(c.createdAt) });
+      }
       for (const [aid, g] of [...byAttempt.entries()].slice(0, 6)) {
         items.push({ id: `rv${aid}-${g.at.getTime()}`, text: `Müəllim “${g.name}” testində ${g.qs.size} suala şərh yazdı`, href: `/student/attempts/${aid}`, at: iso(g.at) });
       }

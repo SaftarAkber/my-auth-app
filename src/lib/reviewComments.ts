@@ -71,3 +71,10 @@ export async function cleanCommentInput(b: Record<string, unknown>, teacherId: s
   const scope = b.scope === "WRONG_ALL" ? ("WRONG_ALL" as const) : ("ATTEMPT" as const);
   return { data: { text, images, youtubeUrl, videoId, scope } };
 }
+
+/** "Aktiv suallar" və bildiriş şərhləri (ItemComment) */
+export const ITEM_COMMENT_SELECT = {
+  id: true, text: true, images: true, youtubeUrl: true, createdAt: true,
+  video: { select: { id: true, title: true, url: true } },
+  teacher: { select: { id: true, name: true, photo: true } },
+} as const;

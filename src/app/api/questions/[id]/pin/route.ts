@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { notFound, requireStudent, serverError } from "@/lib/guards";
+import { forbidden, notFound, requireStudent, serverError, teacherOwnsTestPackage, unauthorized } from "@/lib/guards";
+import { getCurrentUser } from "@/lib/auth";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -31,13 +32,34 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   }
 }
 
-/** Tələbə: sualı yadda saxlanılanlardan çıxar */
-export async function DELETE(_: NextRequest, { params }: Ctx) {
+/**
+ * Sualı yadda saxlanılanlardan çıxar.
+ * Tələbə: yalnız özününkünü. Müəllim (öz paketi): ?studentId= – həmin tələbənin, ?studentIds=a,b – siyahıdakıların
+ * (yalnız öz qruplarındakı tələbələr).
+ */
+export async function DELETE(req: NextRequest, { params }: Ctx) {
   try {
-    const auth = await requireStudent();
-    if ("response" in auth) return auth.response;
+    const me = await getCurrentUser();
+    if (!me) return unauthorized();
     const { id } = await params;
-    await prisma.pinnedQuestion.deleteMany({ where: { studentId: auth.user.id, questionId: id } });
+    if (me.role === "STUDENT") {
+      await prisma.pinnedQuestion.deleteMany({ where: { studentId: me.id, questionId: id } });
+      return NextResponse.json({ ok: true });
+    }
+    if (me.role !== "TEACHER" && me.role !== "ADMIN") return forbidden();
+    const q = await prisma.question.findUnique({ where: { id }, select: { packageId: true } });
+    if (!q) return notFound();
+    if (me.role === "TEACHER" && !(await teacherOwnsTestPackage(me.id, q.packageId))) return forbidden();
+    const sp = req.nextUrl.searchParams;
+    const ids = (sp.get("studentIds") ?? sp.get("studentId") ?? "").split(",").filter(Boolean).slice(0, 500);
+    if (!ids.length) return NextResponse.json({ error: "Tələbə seçilməyib" }, { status: 400 });
+    await prisma.pinnedQuestion.deleteMany({
+      where: {
+        questionId: id,
+        studentId: { in: ids },
+        ...(me.role === "TEACHER" ? { student: { groupMembers: { some: { group: { teacherId: me.id } } } } } : {}),
+      },
+    });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return serverError(error);

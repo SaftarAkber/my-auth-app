@@ -15,6 +15,7 @@ interface TopicData {
     id: string;
     title: string;
     content: string;
+    app: string | null;
     teacher: { id: string; name: string; photo: string | null };
     groups: { id: string; name: string }[];
     tests: TestPackageLite[];
@@ -50,6 +51,20 @@ export default function StudentTopicPage() {
       </nav>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t.title}</h1>
       <p className="mt-1 text-sm text-muted">Müəllim: {t.teacher.name}</p>
+
+      {t.app === "word" && (
+        <a
+          href={`/apps/word?back=${encodeURIComponent(`/student/topics/${t.id}${g ? `?g=${g}` : ""}`)}`}
+          className="card mt-5 flex max-w-[760px] items-center gap-4 p-4 transition hover:border-[#2b579a]/50 sm:p-5"
+        >
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-[#2b579a] text-xl font-extrabold text-white" aria-hidden="true">W</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">Word-də məşq et</span>
+            <span className="mt-0.5 block text-sm text-muted">Microsoft Word-ə bənzər tətbiq: düymənin üzərinə gəlin – nə iş gördüyünü görəcəksiniz.</span>
+          </span>
+          <span className="btn-primary btn-sm shrink-0">Aç</span>
+        </a>
+      )}
 
       <div className="mt-6">
         <Tabs

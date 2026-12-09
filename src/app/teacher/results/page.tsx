@@ -15,7 +15,7 @@ type Item = {
   groups: { id: string; name: string }[];
   package: { id: string; name: string; type: "bank" | "static" | "monthly"; durationSec: number | null };
   score: number; total: number; pct: number; finishedAt: string; durationSec: number;
-  fast: boolean; pending: number; commented: boolean; coinDue: boolean; rewardCoins: number;
+  fast: boolean; pending: number; blanks: number; commented: boolean; coinDue: boolean; rewardCoins: number;
 };
 type Meta = { groups: { id: string; name: string }[]; packages: { id: string; name: string; isBank: boolean; isMonthly: boolean }[]; topics: { id: string; title: string }[] };
 type F = { q: string; from: string; to: string; min: number; max: number; groups: string[]; type: string; packageId: string; topicId: string; status: string; fast: boolean };
@@ -252,8 +252,17 @@ function ResultsFeed() {
                       <span className="text-xs font-semibold tabular-nums text-muted">{x.score}/{x.total}</span>
                     </span>
                   </Link>
-                  {!x.student.deleted && (
+                  {x.score < x.total ? (
+                    <Link href={`/teacher/attempts/${x.id}?wrong=1`} className="btn-ghost btn-sm mx-1 shrink-0 whitespace-nowrap text-bad max-sm:px-2" title="Yalnız səhv və boş suallar">
+                      <Icon name="x" size={14} /> <span className="max-sm:hidden">Səhvlərə bax</span>
+                    </Link>
+                  ) : (
+                    <span className="mx-1 w-[34px] shrink-0 sm:w-[118px]" aria-hidden="true" />
+                  )}
+                  {!x.student.deleted && x.blanks > 0 ? (
                     <RetakeButton icon bank={x.package.type === "bank"} attemptId={x.package.type === "bank" ? x.id : undefined} packageId={x.package.id} studentId={x.student.id} packageName={x.package.name} studentName={x.student.name} />
+                  ) : (
+                    <span className="w-9 shrink-0" aria-hidden="true" title="Boş buraxılan sual yoxdur" />
                   )}
                   <button type="button" className="btn-icon mr-1.5 shrink-0 text-muted hover:!text-bad" aria-label="Cəhdi sil" title="Cəhdi sil" onClick={() => removeAttempt(x)}>
                     <Icon name="trash" size={16} />

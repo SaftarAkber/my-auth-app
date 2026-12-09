@@ -106,40 +106,48 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
     </article>
   );
 
-  // Bütün tapşırıqlar səhifəsi: eyni qrupa 2+ tapşırıq verilibsə qrup "qovluq" kimi göstərilir (sayı ilə);
-  // qrupda tək tapşırıq və ya tək-tək seçilmiş tələbələrə verilən tapşırıq birbaşa görünür.
+  // Bütün tapşırıqlar səhifəsi: yuxarıda "Aktiv", aşağıda "Bitmiş" bölməsi. Hər bölmədə eyni qrupa 2+ tapşırıq varsa
+  // qrup "qovluq" kimi göstərilir (sayı ilə); qrupda tək tapşırıq və ya tək-tək seçilmiş tələbələrə verilən tapşırıq birbaşa görünür.
   // Tək-tək seçilmiş tələbələrə verilən tapşırıq qrup qovluğuna düşmür (azad edilənli qrup tapşırığı isə qrupdadır)
   const individual = (a: Assignment) => !!a.individual;
-  const byGroup = new Map<string, { group: { id: string; name: string }; items: Assignment[] }>();
-  for (const a of list) {
-    if (individual(a)) continue;
-    for (const g of a.groups) {
-      const e = byGroup.get(g.groupId) ?? { group: g.group, items: [] };
-      e.items.push(a);
-      byGroup.set(g.groupId, e);
+  type Slot = { kind: "one"; a: Assignment } | { kind: "folder"; group: { id: string; name: string }; items: Assignment[] };
+  const buildLayout = (items: Assignment[]) => {
+    const byGroup = new Map<string, { group: { id: string; name: string }; items: Assignment[] }>();
+    for (const a of items) {
+      if (individual(a)) continue;
+      for (const g of a.groups) {
+        const e = byGroup.get(g.groupId) ?? { group: g.group, items: [] };
+        e.items.push(a);
+        byGroup.set(g.groupId, e);
+      }
     }
-  }
-  type Slot = { kind: "one"; a: Assignment } | { kind: "folder"; group: { id: string; name: string }; items: Assignment[]; active: number };
-  const layout: Slot[] = [];
-  const shown = new Set<string>();
-  for (const a of list) {
-    if (individual(a) || a.groups.every((g) => (byGroup.get(g.groupId)?.items.length ?? 0) < 2)) {
-      if (!shown.has(a.id)) { shown.add(a.id); layout.push({ kind: "one", a }); }
-      continue;
+    const layout: Slot[] = [];
+    const shown = new Set<string>();
+    for (const a of items) {
+      if (individual(a) || a.groups.every((g) => (byGroup.get(g.groupId)?.items.length ?? 0) < 2)) {
+        if (!shown.has(a.id)) { shown.add(a.id); layout.push({ kind: "one", a }); }
+        continue;
+      }
+      for (const g of a.groups) {
+        const e = byGroup.get(g.groupId);
+        if (!e || e.items.length < 2 || shown.has(`g${g.groupId}`)) continue;
+        shown.add(`g${g.groupId}`);
+        layout.push({ kind: "folder", group: e.group, items: e.items });
+      }
+      // Qrupların hamısında tək olan hissəsi (məs. ikinci qrupda yeganə tapşırıqdırsa) yenə də görünsün
+      if (a.groups.some((g) => (byGroup.get(g.groupId)?.items.length ?? 0) < 2) && !shown.has(a.id)) {
+        shown.add(a.id);
+        layout.push({ kind: "one", a });
+      }
     }
-    for (const g of a.groups) {
-      const e = byGroup.get(g.groupId);
-      if (!e || e.items.length < 2 || shown.has(`g${g.groupId}`)) continue;
-      shown.add(`g${g.groupId}`);
-      layout.push({ kind: "folder", group: e.group, items: e.items, active: e.items.filter((x) => x.active).length });
-    }
-    // Qrupların hamısında tək olan hissəsi (məs. ikinci qrupda yeganə tapşırıqdırsa) yenə də görünsün
-    if (a.groups.some((g) => (byGroup.get(g.groupId)?.items.length ?? 0) < 2) && !shown.has(a.id)) {
-      shown.add(a.id);
-      layout.push({ kind: "one", a });
-    }
-  }
-  const openFolder = folder ? byGroup.get(folder) : null;
+    return { layout, byGroup };
+  };
+  const sections = [
+    { id: "active", title: "Aktiv", items: list.filter((a) => a.active) },
+    { id: "done", title: "Bitmiş", items: list.filter((a) => !a.active) },
+  ].map((x) => ({ ...x, ...buildLayout(x.items) }));
+  const [fSec, fGroup] = (folder ?? ":").split(":");
+  const openFolder = folder ? sections.find((x) => x.id === fSec)?.byGroup.get(fGroup) : null;
 
   return (
     <div>
@@ -152,38 +160,52 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
       </div>
       {list.length === 0 ? (
         <Empty icon="file" title="Hələ tapşırıq yoxdur" text="Test paketi seçin və son tarix qoyun – tələbələr ana səhifədə görəcək." />
+      ) : groupId ? (
+        <div className="space-y-4">{list.map(renderCard)}</div>
       ) : (
-        <div className="space-y-4">
-          {groupId
-            ? list.map(renderCard)
-            : layout.map((x) =>
-                x.kind === "one" ? (
-                  renderCard(x.a)
-                ) : (
-                  <button
-                    key={x.group.id}
-                    type="button"
-                    onClick={() => setFolder(x.group.id)}
-                    className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-line-strong sm:p-5"
-                  >
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-tint text-brand"><Icon name="users" size={20} /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{x.group.name}</span>
-                      <span className="mt-0.5 block text-sm text-muted">
-                        {x.items.length} tapşırıq
-                        {x.active > 0 ? ` · ${x.active} aktiv` : " · hamısı bitib"}
-                      </span>
-                    </span>
-                    <span className="rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white tabular-nums">{x.items.length}</span>
-                    <Icon name="right" size={18} className="shrink-0 text-muted" />
-                  </button>
-                ),
+        <div className="space-y-8">
+          {sections.map((sec) => (
+            <section key={sec.id}>
+              <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+                {sec.id === "active" ? <span className="h-2.5 w-2.5 rounded-full bg-ok" /> : <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />}
+                {sec.title}
+                <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted tabular-nums">{sec.items.length}</span>
+              </h2>
+              {sec.items.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-sm text-muted">
+                  {sec.id === "active" ? "Hazırda aktiv tapşırıq yoxdur." : "Hələ bitmiş tapşırıq yoxdur."}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {sec.layout.map((x) =>
+                    x.kind === "one" ? (
+                      renderCard(x.a)
+                    ) : (
+                      <button
+                        key={x.group.id}
+                        type="button"
+                        onClick={() => setFolder(`${sec.id}:${x.group.id}`)}
+                        className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-line-strong sm:p-5"
+                      >
+                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-tint text-brand"><Icon name="users" size={20} /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-bold">{x.group.name}</span>
+                          <span className="mt-0.5 block text-sm text-muted">{x.items.length} {sec.id === "active" ? "aktiv" : "bitmiş"} tapşırıq</span>
+                        </span>
+                        <span className="rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white tabular-nums">{x.items.length}</span>
+                        <Icon name="right" size={18} className="shrink-0 text-muted" />
+                      </button>
+                    ),
+                  )}
+                </div>
               )}
+            </section>
+          ))}
         </div>
       )}
 
       {openFolder && (
-        <Modal open onClose={() => setFolder(null)} title={`${openFolder.group.name} · ${openFolder.items.length} tapşırıq`} size="lg">
+        <Modal open onClose={() => setFolder(null)} title={`${openFolder.group.name} · ${openFolder.items.length} ${fSec === "active" ? "aktiv" : "bitmiş"} tapşırıq`} size="lg">
           <div className="space-y-4">{openFolder.items.map(renderCard)}</div>
         </Modal>
       )}

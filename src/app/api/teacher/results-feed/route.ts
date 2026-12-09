@@ -86,6 +86,12 @@ export async function GET(req: NextRequest) {
       },
     });
 
+    // Boş buraxılan suallar: cavabı olmayanlar (totalScore = cəhddəki sual sayı)
+    const answered = rows.length
+      ? await prisma.studentAnswer.groupBy({ by: ["attemptId"], where: { attemptId: { in: rows.map((r) => r.id) }, NOT: { answer: "" } }, _count: { _all: true } })
+      : [];
+    const answeredBy = new Map(answered.map((a) => [a.attemptId, a._count._all]));
+
     const items = rows
       .map((r) => {
         const pct = r.totalScore ? Math.round(((r.score ?? 0) / r.totalScore) * 100) : 0;
@@ -105,6 +111,7 @@ export async function GET(req: NextRequest) {
           durationSec,
           fast: limit !== null && durationSec < limit,
           pending: r._count.answers,
+          blanks: Math.max(0, (r.totalScore ?? 0) - (answeredBy.get(r.id) ?? 0)),
           commented: r._count.reviewComments > 0,
           coinDue,
           rewardCoins: r.rewardGranted ? r.rewardCoins : 0,

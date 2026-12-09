@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { cx, fmtClock, percent } from "@/lib/format";
 import { Icon, ProgressBar, Spinner, lockScroll, useConfirm, useToast } from "@/components/ui";
 import QuestionImage from "@/components/QuestionImage";
+import { ShareButton } from "@/components/SharedQuestions";
 
 export interface TakeQuestion {
   id: string;
@@ -340,6 +341,7 @@ export default function TestTaker({
           <div className="mb-4 flex items-center justify-between gap-2">
             <span className="badge-brand shrink-0">Sual {index + 1} / {questions.length}</span>
             <span className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
+              <ShareButton key={q.id} questionId={q.id} attemptId={data.attemptId} />
               <button
                 type="button"
                 className={cx("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition", pinned.has(q.id) ? "bg-brand/10 text-brand" : "text-muted hover:bg-surface-2 hover:text-brand")}
@@ -363,6 +365,7 @@ export default function TestTaker({
           </div>
           {reportFor === q.id && (
             <div className="mb-4 rounded-xl border border-line bg-surface-2 p-3">
+              <p className="mb-2 flex gap-2 rounded-lg bg-[#fbf3d0] px-3 py-2 text-xs leading-relaxed text-ink"><Icon name="info" size={14} className="mt-0.5 shrink-0 text-warn" /> <span>Yalnız sualın özündə səhv olduğunu düşünürsünüzsə bildirin. Sualı başa düşmürsünüzsə və ya soruşmaq istəyirsinizsə, “Ortaq baxışa göndər” düyməsi ilə qrupun “Aktiv suallar” bölməsinə göndərin.</span></p>
               <p className="mb-2 text-sm font-semibold">Sualda nə səhvdir?</p>
               <textarea className="input min-h-[72px] bg-surface" maxLength={1000} value={reportText} onChange={(e) => setReportText(e.target.value)} placeholder="Məsələn: düzgün variant yoxdur, mətn natamamdır (istəyə bağlı)" />
               <div className="mt-2 flex justify-end gap-2">

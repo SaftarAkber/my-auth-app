@@ -24,6 +24,7 @@ interface TopicData {
     content: string;
     isPublished: boolean;
     visibility: "PUBLIC" | "GROUP_ONLY";
+    app: string | null;
     groups: { id: string; name: string }[];
     tests: TestItem[];
     videos: VideoItem[];
@@ -127,6 +128,7 @@ export default function TeacherTopicPage() {
   const [opts, setOpts] = useState<Options | null>(null);
   const [title, setTitle] = useState("");
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [app, setApp] = useState("");
   const [busy, setBusy] = useState(false);
 
   const t = data?.topic;
@@ -138,6 +140,7 @@ export default function TeacherTopicPage() {
     setContent((x) => x ?? t.content);
     setTitle(t.title);
     setGroupIds(t.groups.map((x) => x.id));
+    setApp(t.app ?? "");
   }, [t]);
 
   const fromTopics = sp.get("from") === "topics";
@@ -178,7 +181,7 @@ export default function TeacherTopicPage() {
   async function saveSettings() {
     setBusy(true);
     try {
-      await patch({ title, groupIds }, "Yadda saxlandı");
+      await patch({ title, groupIds, app: app || null }, "Yadda saxlandı");
     } catch (e) {
       toast.error(errMsg(e));
     } finally {
@@ -341,6 +344,17 @@ export default function TeacherTopicPage() {
                 <ChipSelect options={data!.myGroups.map((x) => ({ id: x.id, label: x.name }))} value={groupIds} onChange={setGroupIds} empty="Hələ qrupunuz yoxdur" />
                 <p className="mt-1.5 text-xs text-muted">Eyni mövzunu bir neçə qrupla paylaşa bilərsiniz.</p>
               </div>
+              <Field label="Tətbiq (tələbə mövzudan açıb işləyir)">
+                <select className="input" value={app} onChange={(e) => setApp(e.target.value)}>
+                  <option value="">Yoxdur</option>
+                  <option value="word">Microsoft Word (nümunə tətbiq)</option>
+                </select>
+              </Field>
+              {app === "word" && (
+                <a href={`/apps/word?back=${encodeURIComponent(`/teacher/topics/${t.id}`)}`} className="-mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+                  <Icon name="play" size={14} /> Tətbiqi aç və yoxla
+                </a>
+              )}
               <div className="flex justify-end">
                 <button className="btn-primary" onClick={saveSettings} disabled={busy || !title.trim()}>{busy ? <Spinner /> : "Yadda saxla"}</button>
               </div>
