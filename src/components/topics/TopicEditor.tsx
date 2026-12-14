@@ -46,7 +46,8 @@ function serialize(root: HTMLElement) {
     const cap = f.querySelector("figcaption");
     if (cap && !cap.textContent?.trim()) cap.remove();
   });
-  return c.innerHTML;
+  // "X" düyməsinin kursoru çölə çıxarmaq üçün qoyduğu görünməz simvol saxlanmır
+  return c.innerHTML.replace(/​/g, "");
 }
 
 /** Kursorun olduğu üst səviyyəli blok (redaktorun birbaşa uşağı) */
@@ -265,6 +266,48 @@ export default function TopicEditor({
     changed();
   };
 
+  // "X": formatı təmizlə. Seçim varsa — seçilmiş mətndən (fon rəngi də daxil);
+  // kursor sadəcə dayanırsa — kursoru formatlı span-ların çölünə çıxarır ki, yeni yazı sadə olsun.
+  const clearFormat = () => {
+    const root = ed.current;
+    if (!root) return;
+    root.focus();
+    const s = window.getSelection();
+    if (!s || !s.rangeCount) return;
+    const r = s.getRangeAt(0);
+    if (!root.contains(r.commonAncestorContainer)) return;
+    if (!r.collapsed) {
+      document.execCommand("removeFormat");
+      // removeFormat bəzən background-color-u saxlayır: seçimə düşən elementlərdən təmizlə
+      const rr = s.rangeCount ? s.getRangeAt(0) : r;
+      root.querySelectorAll<HTMLElement>("[style]").forEach((el) => {
+        if (rr.intersectsNode(el) && el.style.backgroundColor) {
+          el.style.removeProperty("background-color");
+          if (!el.getAttribute("style")) el.removeAttribute("style");
+          if ((el.tagName === "SPAN" || el.tagName === "FONT") && !el.attributes.length) el.replaceWith(...el.childNodes);
+        }
+      });
+      changed();
+      return;
+    }
+    // Kursoru ən üst inline formatlı elementin çölünə çıxar
+    let top: Node | null = null;
+    for (let n: Node | null = r.startContainer; n && n !== root; n = n.parentNode) {
+      if (n.nodeType === 1) {
+        if (getComputedStyle(n as Element).display !== "inline") break;
+        top = n;
+      }
+    }
+    if (!top) return;
+    const z = document.createTextNode("​");
+    top.parentNode!.insertBefore(z, top.nextSibling);
+    const nr = document.createRange();
+    nr.setStart(z, 1);
+    nr.collapse(true);
+    s.removeAllRanges();
+    s.addRange(nr);
+  };
+
   // Blok kursordan sonra (şəkil, səhifə sonu) əlavə olunur
   function insertBlock(node: HTMLElement, after = false) {
     const root = ed.current!;
@@ -412,7 +455,7 @@ export default function TopicEditor({
             <span className="grid h-5 w-5 place-items-center rounded text-[11px] font-bold" style={{ background: m.c }}>A</span>
           </button>
         ))}
-        <button type="button" className={tb} title="Formatı təmizlə" onClick={() => exec("removeFormat")}><Icon name="x" size={14} /></button>
+        <button type="button" className={tb} title="Formatı təmizlə" onMouseDown={(e) => e.preventDefault()} onClick={clearFormat}><Icon name="x" size={14} /></button>
         <span className="mx-1 h-6 w-px bg-line" />
         <button type="button" className={tb} title="Siyahı" onClick={() => exec("insertUnorderedList")}>• Siyahı</button>
         <button type="button" className={tb} title="Nömrəli siyahı" onClick={() => exec("insertOrderedList")}>1. Siyahı</button>
