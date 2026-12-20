@@ -125,7 +125,7 @@ function ProfileInner() {
   return (
     <div className="page space-y-6">
       {/* Profil başlığı: kənarlara qədər, boşluqsuz */}
-      <section className="cover-under card -mx-4 -mt-[90px] overflow-hidden rounded-none border-x-0 border-t-0 shadow-none sm:-mx-6 sm:-mt-[98px] lg:-mx-8 lg:-mt-[106px]">
+      <section className="cover-under cover-frame card -mx-4 -mt-[90px] overflow-hidden rounded-none border-x-0 border-t-0 shadow-none sm:-mx-6 sm:-mt-[98px] lg:-mx-8 lg:-mt-[106px]">
         <div className={`cover-box relative overflow-hidden border-b border-line bg-surface-2 ${COVER_BOX}`}>
           <CoverArt value={user.coverPhoto} seed={user.id} />
           {isOwn && me?.role !== "ADMIN" && (

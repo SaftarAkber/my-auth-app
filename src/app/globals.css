@@ -687,6 +687,14 @@ main > * {
 @media (max-width: 639px) { .cover-under { --under: 78px; } }
 .cover-under .cover-box { box-sizing: content-box; padding-top: var(--under); }
 .cover-under .cover-top { top: calc(var(--under) + 14px); }
+/* Kompüter: profil və qrup kapakı kart deyil – məzmun çərçivəsinin yuxarısına bitişik, kənardan-kənara.
+   .page lg:px-8 lg:py-8 (32px) boşluğu mənfi kənarla geri alınır; navbarın altına keçmir, şəkil tam görünür. */
+@media (min-width: 1024px) {
+  .cover-frame.cover-frame { margin: calc(var(--gap) - 32px) calc(var(--gap) - 32px) 0 -32px; border-radius: 0 10px 0 0; border-top: 0; border-left: 0; border-right: 0; box-shadow: none; }
+  .shell-main.wide .cover-frame.cover-frame { margin-left: calc(var(--gap) - 32px); border-radius: 10px 10px 0 0; }
+  .cover-under .cover-box { padding-top: 0; }
+  .cover-under .cover-top { top: 14px; }
+}
 /* Qrup başlığı: yalnız telefonda fon navbarın altından keçir */
 @media (max-width: 639px) {
   .cover-under-m { margin-top: -90px !important; }

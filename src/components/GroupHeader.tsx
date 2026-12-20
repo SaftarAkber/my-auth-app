@@ -25,7 +25,7 @@ export default function GroupHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <section className="cover-under-m card overflow-hidden max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 max-sm:shadow-none">
+    <section className="cover-under-m cover-frame card overflow-hidden max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 max-sm:shadow-none">
       <div className={`cover-box relative overflow-hidden border-b border-line bg-surface-2 ${COVER_BOX}`}>
         <CoverArt value={group.coverPhoto} seed={group.id} />
         {back && (
