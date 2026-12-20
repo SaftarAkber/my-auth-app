@@ -37,7 +37,7 @@ Təhsil platforması (müəllim · tələbə · admin). İstinad: Notion (oxunaq
 
 ## Quruluş (IA)
 - **Vahid navbar:** üzən şüşə zolaq (iPhone şüşəsi, 64px): yan panel düyməsi · loqo · axtarış (ortada; kliklənəndə bulanıqlıq azalır, fon açılır) · dil bayrağı · zəng (oxunmamış say qırmızı rəqəmlə).
-- **Kompüter:** solda 248px üzən şüşə yan panel; navbardakı düymə ilə açılıb-bağlanır (seçim yadda qalır), bağlananda məzmun tam enə açılır.
+- **Kompüter (VS Code üslubu):** navbar ayrıca qutudur; altında yan panel (248px) və məzmun **bir çərçivədədir** – aralarında boşluq yox, yalnız düz xətt var. Qutular arası və ekran kənarında boşluq **6px** (`--gap`), çərçivə küncləri **10px**, çərçivə xətti `line-strong`, arxa fon `--well`. Karusel navbarın altına keçmir, məzmun çərçivəsinin yuxarısına bitişik durur. Yan panel navbardakı düymə ilə açılıb-bağlanır (seçim yadda qalır), bağlananda məzmun çərçivəsi tam enə açılır. Telefonda üzən şüşə navbar və alt menyu qalır.
   - Tələbə: Ana səhifə · **Qruplarım** (hər qrup ayrıca) · **Məşq** (Testlər, Tapşırıqlar, Nəticələrim) · **Kəşf et** (Müəllimlər, Videolar, Mağaza) · altda coin balansı və profil.
   - Müəllim: **+ Yarat** · Ana səhifə · **Qruplar** · **Məzmun** (Mövzular, Test paketləri, Videolar) · **İzləmə** (Tələbələr, Tapşırıqlar, Nəticələr, Bildirilən suallar, Mağaza).
   - Altda: coin (adi sətir kimi, sarı fon yoxdur) və ad; rol, ayarlar və çıxış profil səhifəsindədir.
