@@ -28,6 +28,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="az" suppressHydrationWarning>
       <head>
+        {/* Gecə/gündüz: seçim (ThemeToggle) və ya sistem rejimi – ilk çəkilişdən əvvəl, ağ "yanıb-sönmə" olmasın */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("tworing-theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`,
+          }}
+        />
         {/* Seçilmiş dil AZ deyilsə, səhifə tərcümə olunana qədər gizlədilir (köhnə dil “yanıb-sönməsin”); 1.5 san sonra hər halda göstərilir */}
         <script
           dangerouslySetInnerHTML={{

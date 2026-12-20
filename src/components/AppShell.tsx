@@ -10,6 +10,7 @@ import { LANGS, useLang, type DictKey } from "@/lib/i18n";
 import { Avatar, FullPageLoader, Icon, Modal, type IconName } from "@/components/ui";
 import { BRAND, LogoMark } from "@/components/Logo";
 import { Flag } from "@/components/Flags";
+import ThemeToggle from "@/components/ThemeToggle";
 
 type ShellRole = "STUDENT" | "TEACHER" | "ADMIN" | "ANY";
 
@@ -505,6 +506,7 @@ export default function AppShell({ role, children }: { role: ShellRole; children
         </Link>
         <div className="flex min-w-0 flex-1 justify-center"><Search t={t} /></div>
         <div className="flex shrink-0 items-center gap-1">
+          <ThemeToggle />
           {langMenu}
           {user.role !== "ADMIN" && (
             <button type="button" className="bar-ib" aria-label={`${t("notifications")}${unread.length ? ` (${unread.length})` : ""}`} title={t("notifications")} onClick={openNotes}>
