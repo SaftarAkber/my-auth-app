@@ -417,6 +417,8 @@ model TestPackage {
   drawHard    Int     @default(15)
   // Aylıq sınaq: qrupun yarış cədvəlinə düşür (ilk cəhd sayılır)
   isMonthly   Boolean @default(false)
+  /// Testlə yanaşı açılan tətbiq (məs. "word"); boşdursa test adi kimi mərkəzdə görünür
+  app         String?
 
   @@map("test_packages")
   assignments Assignment[]

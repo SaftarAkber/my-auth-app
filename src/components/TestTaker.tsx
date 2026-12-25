@@ -1,7 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -9,6 +10,21 @@ import { cx, fmtClock, percent } from "@/lib/format";
 import { Icon, ProgressBar, Spinner, lockScroll, useConfirm, useToast } from "@/components/ui";
 import QuestionImage from "@/components/QuestionImage";
 import { ShareButton } from "@/components/SharedQuestions";
+
+const WordApp = dynamic(() => import("@/components/word/WordApp"), {
+  ssr: false,
+  loading: () => <div className="grid h-full place-items-center"><Spinner /></div>,
+});
+
+// Test və Word yan-yana sığan ekran (Tailwind lg)
+const WIDE = "(min-width: 1024px)";
+const onWide = (cb: () => void) => {
+  const m = window.matchMedia(WIDE);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+const isWide = () => window.matchMedia(WIDE).matches;
+const wideOnServer = () => false;
 
 export interface TakeQuestion {
   id: string;
@@ -29,6 +45,8 @@ export interface AttemptStart {
   answers?: Record<string, string>;
   /** Sual bankı: hər cəhddə yeni təsadüfi suallar */
   isBank?: boolean;
+  /** Testlə yanaşı açılan tətbiq (paket ayarı); hələlik yalnız "word" */
+  app?: string | null;
   /** Tələbənin yadda saxladığı suallar */
   pinned?: string[];
   /** Bankda "təkrar işlə": əvvəl cavablanmış (kilidli) suallar – cavab, düz/səhv və düzgün cavab */
@@ -117,6 +135,11 @@ export default function TestTaker({
   const questions = useMemo(() => [...data.questions].sort((a, b) => a.order - b.order), [data.questions]);
   const [answers, setAnswers] = useState<Record<string, string>>(() => data.answers ?? {});
   const [index, setIndex] = useState(0);
+  // Word paneli: kompüterdə açıq, telefonda bağlı başlayır; tələbə dəyişəndən sonra onun seçimi qalır
+  const hasWord = data.app === "word";
+  const wide = useSyncExternalStore(onWide, isWide, wideOnServer);
+  const [wordPref, setWordPref] = useState<boolean | null>(null);
+  const wordOpen = hasWord && (wordPref ?? wide);
   // Sualdakı səhvi müəllimə bildirmək (test zamanı)
   const [reportFor, setReportFor] = useState<string | null>(null);
   const [reportText, setReportText] = useState("");
@@ -311,30 +334,38 @@ export default function TestTaker({
   }
 
   const danger = left !== null && left < 60;
+  const clock = left !== null && (
+    <span
+      className={cx(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-sm font-bold",
+        danger ? "animate-pulse bg-bad/10 text-bad" : "bg-brand/10 text-brand",
+      )}
+    >
+      <Icon name="clock" size={15} /> {fmtClock(left)}
+    </span>
+  );
 
   return (
     <Overlay>
       <header className="shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+        <div className={cx("mx-auto flex max-w-3xl items-center gap-3 px-4 py-3", hasWord && "lg:max-w-none lg:px-6")}>
           <button className="btn-icon -ml-2" onClick={leave} aria-label="Çıx"><Icon name="x" /></button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold">{name}</p>
             <p className="text-xs text-muted">{answered}/{questions.length} cavablandı</p>
           </div>
-          {left !== null && (
-            <span
-              className={cx(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-sm font-bold",
-                danger ? "animate-pulse bg-bad/10 text-bad" : "bg-brand/10 text-brand",
-              )}
-            >
-              <Icon name="clock" size={15} /> {fmtClock(left)}
-            </span>
+          {clock}
+          {hasWord && (
+            <button type="button" className="btn-secondary btn-sm hidden lg:inline-flex" aria-expanded={wordOpen} onClick={() => setWordPref(!wordOpen)}>
+              <Icon name="file" size={14} /> {wordOpen ? "Wordu gizlət" : "Wordu aç"}
+            </button>
           )}
         </div>
         <ProgressBar value={((index + 1) / questions.length) * 100} />
       </header>
 
+      <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-3xl px-4 py-6">
         <div className="card animate-fade-up p-5 sm:p-7" key={q.id}>
@@ -451,6 +482,13 @@ export default function TestTaker({
       </div>
 
       <footer className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        {hasWord && (
+          <div className="mx-auto max-w-3xl px-4 pt-3 lg:hidden">
+            <button type="button" className="btn-soft w-full" onClick={() => setWordPref(true)}>
+              <Icon name="file" size={16} /> Word-də yoxla
+            </button>
+          </div>
+        )}
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
             <button className="btn-secondary" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
               <Icon name="left" size={16} /> Əvvəlki
@@ -466,6 +504,31 @@ export default function TestTaker({
             )}
           </div>
       </footer>
+      </div>
+
+      {/* Word: kompüterdə sağ yarı, telefonda bütün ekran (yuxarıda sual görünür). Gizlədiləndə də yüklü qalır ki, yazılan itməsin */}
+      {hasWord && (
+        <aside
+          aria-label="Word"
+          className={cx(
+            "fixed inset-0 z-10 flex-col bg-surface lg:static lg:z-auto lg:w-[57%] lg:shrink-0 lg:border-l lg:border-line",
+            wordOpen ? "flex" : "hidden",
+          )}
+        >
+          <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 pb-2 pt-[calc(env(safe-area-inset-top)+8px)] lg:hidden">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-muted">Sual {index + 1} / {questions.length}</p>
+              <p className="scroll-hide max-h-[80px] overflow-y-auto whitespace-pre-line text-sm font-semibold leading-5">{q.text}</p>
+            </div>
+            {clock}
+            <button type="button" className="btn-primary btn-sm min-h-[40px] shrink-0" onClick={() => setWordPref(false)}>
+              <Icon name="down" size={14} /> Suala qayıt
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] lg:pb-0"><WordApp /></div>
+        </aside>
+      )}
+      </div>
     </Overlay>
   );
 }

@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
         startedAt: attempt.startedAt,
         answers: draftOf(attempt.draft as never),
         isBank: testPackage.isBank,
+        app: testPackage.app,
         ...(locked ? { locked } : {}),
         ...extra,
       };

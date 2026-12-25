@@ -205,6 +205,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
           ...(allowRetry !== undefined && { allowRetry }),
           ...(shareAnswers !== undefined && { shareAnswers: !!shareAnswers }),
           ...bank,
+          ...(body.app !== undefined && { app: body.app === "word" ? "word" : null }),
           // Bankda təkrar həmişə açıqdır, başqasının cavabına baxmaq isə olmur
           ...(finalBank ? { allowRetry: true, shareAnswers: false } : {}),
           ...rewardData(body),

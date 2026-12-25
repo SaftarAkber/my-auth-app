@@ -46,7 +46,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         id: true, name: true, description: true, isPublished: true, isPublic: true, visibility: true,
         isTimed: true, duration: true, startsAt: true, endsAt: true, allowRetry: true, shareAnswers: true,
         rewardEnabled: true, rewardMinCorrect: true, rewardCoins: true, rewardAuto: true,
-        isBank: true, drawEasy: true, drawMedium: true, drawHard: true, isMonthly: true,
+        isBank: true, drawEasy: true, drawMedium: true, drawHard: true, isMonthly: true, app: true,
         collection: { select: { visibility: true, groups: { select: { groupId: true } } } },
         testPackageGroups: { select: { groupId: true } },
         topicTests: { select: { topicId: true } },

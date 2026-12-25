@@ -30,6 +30,7 @@ interface Settings {
     drawMedium: number;
     drawHard: number;
     isMonthly: boolean;
+    app: string | null;
     groupIds: string[];
     topicIds: string[];
     _count: { attempts: number };
@@ -43,7 +44,7 @@ interface Settings {
 const EMPTY = {
   name: "", description: "", state: "draft" as State, groupIds: [] as string[], topicIds: [] as string[],
   kind: "normal" as Kind, drawEasy: "4", drawMedium: "6", drawHard: "15",
-  isTimed: false, durationMin: "", startsAt: "", endsAt: "", allowRetry: false, shareAnswers: false,
+  isTimed: false, durationMin: "", startsAt: "", endsAt: "", allowRetry: false, shareAnswers: false, word: false,
   rewardEnabled: false, rewardMinCorrect: "", rewardCoins: "", rewardAuto: true,
 };
 
@@ -107,6 +108,7 @@ export default function PackageSettings({
                 endsAt: toInputDateTime(p.endsAt),
                 allowRetry: p.allowRetry,
                 shareAnswers: p.shareAnswers,
+                word: p.app === "word",
                 rewardEnabled: p.rewardEnabled,
                 rewardMinCorrect: p.rewardMinCorrect ? String(p.rewardMinCorrect) : "",
                 rewardCoins: p.rewardCoins ? String(p.rewardCoins) : "",
@@ -166,6 +168,7 @@ export default function PackageSettings({
         drawMedium: int(form.drawMedium),
         drawHard: int(form.drawHard),
         topicIds: form.topicIds,
+        app: form.word ? "word" : null,
       };
       let id = packageId;
       if (isNew) {
@@ -350,6 +353,11 @@ export default function PackageSettings({
               empty="Hələ mövzunuz yoxdur"
             />
             <p className="mt-1.5 text-xs text-muted">Seçilən mövzuların səhifəsində tələbə “Testə başla” düyməsini görür.</p>
+          </section>
+
+          {/* Testlə yanaşı tətbiq */}
+          <section>
+            <Toggle checked={form.word} onChange={(v) => set({ word: v })} label="Word ilə birgə işləmə" hint="Kompüterdə suallar solda, Word tətbiqi sağda açılır; telefonda testin altındakı düymə ilə. Söndürülübsə, test adi kimi mərkəzdə görünür" />
           </section>
 
           {/* Vaxt */}
