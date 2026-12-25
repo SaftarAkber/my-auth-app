@@ -30,6 +30,7 @@ interface Item {
   avg: number | null;
   status: Status;
   override: boolean | null;
+  manual: boolean;
   href?: string;
   attempts: { id: string; score: number | null; totalScore: number | null; finishedAt: string }[];
 }
@@ -333,7 +334,7 @@ function TaskModal({ item, studentId, viewer, canEdit, onClose, onChanged }: {
           <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold", TONE[item.status])}>
             <Icon name={item.status === "done" ? "check" : item.status === "overdue" ? "x" : "clock"} size={13} /> {LABEL[item.status]}
           </span>
-          {item.override !== null && <span className="badge-muted">Müəllim əl ilə qeyd edib</span>}
+          {item.manual && <span className="badge-muted">Müəllim əl ilə qeyd edib</span>}
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           {rows.map(([k, v]) => (
@@ -391,12 +392,12 @@ function TaskModal({ item, studentId, viewer, canEdit, onClose, onChanged }: {
               <button type="button" aria-pressed={item.override === false} className={cx("btn-sm", item.override === false ? "btn-primary !bg-bad !border-bad" : "btn-secondary")} disabled={busy} onClick={() => item.override !== false && mark(false)}>
                 <Icon name="x" size={14} className={item.override === false ? "" : "text-bad"} /> {item.override === false ? "Etməmiş sayılıb" : "Etməmiş say"}
               </button>
-              {item.override !== null && (
+              {item.manual && (
                 <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => mark(null)}>Cəhdlərə görə hesabla</button>
               )}
               {busy && <Spinner />}
             </div>
-            <p className="mt-2 text-xs text-muted">Qeyd yalnız statusu dəyişir, cəhd sayı olduğu kimi qalır. Coin avtomatik verilmir. Qeydi silmək üçün “Cəhdlərə görə hesabla”.</p>
+            <p className="mt-2 text-xs text-muted">Qeyd yalnız statusu dəyişir; sayı (məs. 1/2 → 2/2) Tapşırıqlar bölməsindən dəyişə bilərsiniz. Coin avtomatik verilmir. Qeydi silmək üçün “Cəhdlərə görə hesabla”.</p>
           </div>
         )}
       </div>

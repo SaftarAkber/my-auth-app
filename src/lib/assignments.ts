@@ -15,14 +15,16 @@ export const ASSIGNMENT_SELECT = {
   exempts: { select: { studentId: true } },
   individual: true,
   students: { select: { studentId: true } },
-  overrides: { select: { studentId: true, done: true } },
+  overrides: { select: { studentId: true, done: true, adjust: true } },
 } as const;
+
+type Override = { studentId: string; done: boolean | null; adjust: number };
 
 export type AssignmentRow = {
   id: string; teacherId: string; packageId: string; minAttempts: number; deadline: Date; coinReward: number | null; createdAt: Date;
   groups: { groupId: string }[]; exempts: { studentId: string }[];
   individual: boolean; students: { studentId: string }[];
-  overrides?: { studentId: string; done: boolean }[];
+  overrides?: Override[];
 };
 
 /** Tapşırığın tələbələri: qrup üzvləri − azad edilənlər; tək-tək tapşırıqda yalnız seçilənlər (silinmiş hesablar yox) */
@@ -67,10 +69,10 @@ export async function countedAttempts(a: AssignmentRow, studentIds: string[]) {
     select: {
       id: true, createdAt: true, deadline: true, minAttempts: true, individual: true,
       groups: { select: { groupId: true } }, exempts: { select: { studentId: true } },
-      students: { select: { studentId: true } }, overrides: { select: { studentId: true, done: true } },
+      students: { select: { studentId: true } },
     },
   });
-  const all = siblings.some((x) => x.id === a.id) ? siblings : [...siblings, { ...a, overrides: a.overrides ?? [] }];
+  const all = siblings.some((x) => x.id === a.id) ? siblings : [...siblings, a];
   const groupIds = [...new Set(all.flatMap((x) => x.groups.map((g) => g.groupId)))];
   const members = await prisma.groupMember.findMany({ where: { studentId: { in: ids }, groupId: { in: groupIds } }, select: { studentId: true, groupId: true } });
   const inGroup = new Set(members.map((m) => `${m.groupId}:${m.studentId}`));
@@ -93,7 +95,7 @@ export async function countedAttempts(a: AssignmentRow, studentIds: string[]) {
       .filter((x) => belongs(x, sid))
       .sort((p, q) => p.deadline.getTime() - q.deadline.getTime() || p.createdAt.getTime() - q.createdAt.getTime());
     const got = new Map<string, Counted[]>(mine.map((x) => [x.id, []]));
-    // Müəllimin "etmiş/etməmiş say" qeydi yalnız statusu dəyişir – cəhdlərin hansı tapşırığa sayılmasına təsir etmir
+    // Müəllimin əl ilə qeydi (status və ya say düzəlişi) cəhdlərin hansı tapşırığa yazılmasına təsir etmir
     const full = (x: (typeof mine)[number]) => got.get(x.id)!.length >= x.minAttempts;
     for (const r of rows) {
       if (r.studentId !== sid || !countsForRanking(r._count.answers, r.totalScore)) continue;
@@ -111,14 +113,20 @@ export type Status = "done" | "pending" | "overdue";
 export const statusOf = (count: number, min: number, deadline: Date, now = Date.now()): Status =>
   count >= min ? "done" : deadline.getTime() < now ? "overdue" : "pending";
 
-/** Tələbənin statusu: müəllim əl ilə "etdi/etmədi" qeyd edibsə – o, yoxsa cəhd sayına görə */
-export function statusFor(
-  a: { minAttempts: number; deadline: Date; overrides?: { studentId: string; done: boolean }[] },
-  studentId: string, count: number, now = Date.now(),
-): Status {
+/**
+ * Tələbənin irəliləyişi müəllimin əl ilə qeydi nəzərə alınmaqla (real – sayılan cəhdlər):
+ * count – göstərilən say (real + düzəliş), status – "etdi/etmədi" qeydi varsa o, yoxsa count-a görə, manual – əl ilə qeyd var.
+ */
+export function progressFor(
+  a: { minAttempts: number; deadline: Date; overrides?: Override[] },
+  studentId: string, real: number, now = Date.now(),
+): { count: number; status: Status; manual: boolean } {
   const o = a.overrides?.find((x) => x.studentId === studentId);
-  if (o) return o.done ? "done" : a.deadline.getTime() < now ? "overdue" : "pending";
-  return statusOf(count, a.minAttempts, a.deadline, now);
+  const count = Math.max(0, real + (o?.adjust ?? 0));
+  const done = o?.done ?? null;
+  const status: Status =
+    done === null ? statusOf(count, a.minAttempts, a.deadline, now) : done ? "done" : a.deadline.getTime() < now ? "overdue" : "pending";
+  return { count, status, manual: !!o };
 }
 
 /**
@@ -141,7 +149,8 @@ export async function settleAssignments(studentId: string, packageId: string) {
     select: { ...ASSIGNMENT_SELECT },
   });
   for (const a of list) {
-    const n = (await countedAttempts(a, [studentId])).get(studentId)?.length ?? 0;
+    const real = (await countedAttempts(a, [studentId])).get(studentId)?.length ?? 0;
+    const n = progressFor(a, studentId, real).count;
     if (n < a.minAttempts || !a.coinReward) continue;
     try {
       await prisma.$transaction(async (tx) => {

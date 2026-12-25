@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { forbidden, notFound, requireTeacher, serverError } from "@/lib/guards";
-import { ASSIGNMENT_SELECT, countedAttempts } from "@/lib/assignments";
+import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts } from "@/lib/assignments";
 
 type Ctx = { params: Promise<{ id: string; sid: string }> };
 
@@ -26,27 +26,46 @@ export async function GET(_: NextRequest, { params }: Ctx) {
 }
 
 /**
- * Müəllim: tələbəni bu tapşırıqda əl ilə "etdi" (done: true) və ya "etmədi" (done: false) kimi qeyd edir;
- * done: null – qeyd silinir, status yenə cəhdlərə görə hesablanır. Coin avtomatik verilmir.
+ * Müəllimin əl ilə qeydi (coin avtomatik verilmir):
+ *  { count: N } – say N olsun (0…minAttempts): cəhdlərdən fərq saxlanır, sonrakı cəhdlər üstünə gəlir;
+ *  { done: true/false } – "etdi" / "etmədi" sayılsın, say cəhdlərə görə qalır;
+ *  { done: null } – qeyd silinir, hər şey yenə cəhdlərə görə hesablanır.
  */
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   try {
     const auth = await requireTeacher();
     if ("response" in auth) return auth.response;
     const { id, sid } = await params;
-    const a = await prisma.assignment.findUnique({ where: { id }, select: { teacherId: true } });
+    const a = await prisma.assignment.findUnique({ where: { id }, select: ASSIGNMENT_SELECT });
     if (!a) return notFound();
     if (a.teacherId !== auth.user.id) return forbidden();
-    const { done } = await req.json().catch(() => ({}));
-    if (done === null) {
+    const { done, count } = await req.json().catch(() => ({}));
+    if (count !== undefined) {
+      if (!Number.isInteger(count) || count < 0 || count > a.minAttempts) {
+        return NextResponse.json({ error: `Say 0 ilə ${a.minAttempts} arasında olmalıdır` }, { status: 400 });
+      }
+      if (!(await assignmentStudents(a)).some((s) => s.id === sid)) return notFound();
+      const real = (await countedAttempts(a, [sid])).get(sid)?.length ?? 0;
+      // Göstərilən say minAttempts-dən çox olmur: cəhdlər onsuz da çatırsa, "tam" üçün düzəliş lazım deyil
+      const adjust = Math.min(real, a.minAttempts) === count ? 0 : count - real;
+      if (adjust === 0) {
+        await prisma.assignmentOverride.deleteMany({ where: { assignmentId: id, studentId: sid } });
+      } else {
+        await prisma.assignmentOverride.upsert({
+          where: { assignmentId_studentId: { assignmentId: id, studentId: sid } },
+          create: { assignmentId: id, studentId: sid, adjust },
+          update: { adjust, done: null },
+        });
+      }
+    } else if (done === null) {
       await prisma.assignmentOverride.deleteMany({ where: { assignmentId: id, studentId: sid } });
     } else if (typeof done === "boolean") {
       await prisma.assignmentOverride.upsert({
         where: { assignmentId_studentId: { assignmentId: id, studentId: sid } },
         create: { assignmentId: id, studentId: sid, done },
-        update: { done },
+        update: { done, adjust: 0 },
       });
-    } else return NextResponse.json({ error: "done true/false/null olmalıdır" }, { status: 400 });
+    } else return NextResponse.json({ error: "count və ya done (true/false/null) olmalıdır" }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return serverError(error);

@@ -21,7 +21,7 @@ interface Assignment {
   groups: { groupId: string; group: { id: string; name: string } }[];
   exempts: { studentId: string }[];
   individual?: boolean;
-  rows: { student: { id: string; name: string; photo: string | null }; count: number; status: Status }[];
+  rows: { student: { id: string; name: string; photo: string | null }; real: number; count: number; status: Status; manual: boolean }[];
   exempted: { id: string; name: string }[];
   done: number;
   active: boolean;
@@ -51,6 +51,8 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
   const [folder, setFolder] = useState<string | null>(null);
   const [who, setWho] = useState<{ a: Assignment; student: Assignment["rows"][number]["student"] } | null>(null);
 
+  const [counting, setCounting] = useState<string | null>(null); // sayı düzəldilən sətir: "tapşırıq:tələbə"
+
   async function remove(a: Assignment) {
     if (!(await confirm({ title: "Tapşırıq silinsin?", message: `“${a.package.name}” tapşırığı bütün qruplardan silinəcək. Tələbələrin cəhdləri silinmir.`, confirmText: "Sil", danger: true }))) return;
     try {
@@ -65,6 +67,8 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
   if (loading && !data) return <SkeletonList rows={3} />;
   if (error || !data) return <ErrorBox message={error ?? "Tapılmadı"} onRetry={reload} />;
   const list = data.assignments;
+
+  const closeCount = () => setCounting(null);
 
   // Bir tapşırıq kartı (müəllimin baxdığı kimi: paket, şərt, son tarix, tələbələrin irəliləyişi)
   const renderCard = (a: Assignment) => (
@@ -93,11 +97,24 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
       <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
         {a.rows.map((r) => (
           <li key={r.student.id}>
-            <button type="button" onClick={() => setWho({ a, student: r.student })} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-tint">
-              <Avatar src={r.student.photo} name={r.student.name} size={28} />
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{r.student.name}</span>
-              <ProgressChip count={r.count} min={a.minAttempts} status={r.status} />
-            </button>
+            <div className="flex items-center pr-2 transition hover:bg-tint">
+              <button type="button" onClick={() => setWho({ a, student: r.student })} className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left">
+                <Avatar src={r.student.photo} name={r.student.name} size={28} />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{r.student.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCounting((c) => (c === `${a.id}:${r.student.id}` ? null : `${a.id}:${r.student.id}`))}
+                aria-expanded={counting === `${a.id}:${r.student.id}`}
+                aria-label={`${r.student.name}: ${Math.min(r.count, a.minAttempts)}/${a.minAttempts} – sayı dəyiş`}
+                title={r.manual ? `Müəllim düzəldib (cəhdlərə görə ${Math.min(r.real, a.minAttempts)}/${a.minAttempts})` : "Sayı dəyiş"}
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-1.5 text-muted hover:text-ink"
+              >
+                <ProgressChip count={r.count} min={a.minAttempts} status={r.status} />
+                <Icon name="edit" size={14} className={r.manual ? "text-brand" : ""} />
+              </button>
+            </div>
+            {counting === `${a.id}:${r.student.id}` && <CountEditor a={a} row={r} onClose={closeCount} onSaved={() => { closeCount(); reload(); }} />}
           </li>
         ))}
         {a.rows.length === 0 && <li className="px-3 py-2 text-sm text-muted">{groupId ? "Bu qrupda tələbə yoxdur." : "Tələbə yoxdur."}</li>}
@@ -211,6 +228,51 @@ export default function GroupAssignments({ groupId, newHref }: { groupId?: strin
       )}
       {editing && <AssignmentEditor groupId={groupId} initial={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {who && <StudentAttempts a={who.a} student={who.student} onClose={() => setWho(null)} />}
+    </div>
+  );
+}
+
+/** Müəllim tələbənin sayını əl ilə artırır / azaldır (məs. gec yazılan testi bağışlayıb 1/2 → 2/2) */
+function CountEditor({ a, row, onClose, onSaved }: { a: Assignment; row: Assignment["rows"][number]; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const shown = Math.min(row.count, a.minAttempts);
+  const real = Math.min(row.real, a.minAttempts);
+  const [n, setN] = useState(shown);
+  const [busy, setBusy] = useState(false);
+
+  async function save(body: { count: number } | { done: null }, msg: string) {
+    setBusy(true);
+    try {
+      await api(`/api/assignments/${a.id}/student/${row.student.id}`, { method: "PATCH", body });
+      toast.success(msg);
+      onSaved();
+    } catch (e) {
+      toast.error(errMsg(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-line bg-surface-2/60 px-3 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1" role="group" aria-label="Say">
+          <button type="button" className="btn-secondary h-10 w-10 !px-0 text-lg" aria-label="Azalt" disabled={busy || n <= 0} onClick={() => setN(n - 1)}>−</button>
+          <span className="min-w-[56px] text-center font-bold tabular-nums" aria-live="polite">{n}/{a.minAttempts}</span>
+          <button type="button" className="btn-secondary h-10 w-10 !px-0" aria-label="Artır" disabled={busy || n >= a.minAttempts} onClick={() => setN(n + 1)}><Icon name="plus" size={16} /></button>
+        </div>
+        <button type="button" className="btn-primary btn-sm ml-auto min-h-[40px]" disabled={busy || n === shown} onClick={() => save({ count: n }, `${row.student.name}: ${n}/${a.minAttempts}`)}>
+          {busy ? <Spinner /> : <Icon name="check" size={14} />} Yadda saxla
+        </button>
+        <button type="button" className="btn-ghost btn-sm min-h-[40px]" disabled={busy} onClick={onClose}>Ləğv et</button>
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        Vaxtında yazdığı cəhdlərə görə: {real}/{a.minAttempts}. Əl ilə dəyişəndə coin avtomatik verilmir.
+        {row.manual && (
+          <button type="button" className="ml-1 font-semibold text-brand hover:underline" disabled={busy} onClick={() => save({ done: null }, "Say yenə cəhdlərə görədir")}>
+            Düzəlişi sil
+          </button>
+        )}
+      </p>
     </div>
   );
 }

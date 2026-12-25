@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStudent, serverError } from "@/lib/guards";
-import { ASSIGNMENT_SELECT, countedAttempts, statusFor } from "@/lib/assignments";
+import { ASSIGNMENT_SELECT, countedAttempts, progressFor } from "@/lib/assignments";
 
 /** Tələbə: tapşırıqlarım (aktiv / bitmiş / vaxtı keçmiş), irəliləyiş və paketə keçid üçün qrup */
 export async function GET() {
@@ -27,7 +27,7 @@ export async function GET() {
     const now = Date.now();
     const out = [];
     for (const a of list) {
-      const n = (await countedAttempts(a, [me])).get(me)?.length ?? 0;
+      const p = progressFor(a, me, (await countedAttempts(a, [me])).get(me)?.length ?? 0, now);
       const groupId = a.groups.find((g) => myGroups.includes(g.groupId))?.groupId ?? null;
       out.push({
         id: a.id,
@@ -39,8 +39,8 @@ export async function GET() {
         coinsGot: a.rewards[0]?.coins ?? 0,
         note: a.note,
         teacher: a.teacher.name,
-        count: Math.min(n, a.minAttempts),
-        status: statusFor(a, me, n, now),
+        count: Math.min(p.count, a.minAttempts),
+        status: p.status,
         active: a.deadline.getTime() > now,
         href: groupId ? `/student/groups/${groupId}?tab=tests&pkg=${a.package.id}` : "/student/my-tests",
       });

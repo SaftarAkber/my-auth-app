@@ -875,11 +875,13 @@ model AssignmentStudent {
   @@map("assignment_students")
 }
 
-// Müəllimin əl ilə qeydi: tələbə tapşırığı "etmiş" və ya "etməmiş" sayılsın (cəhd sayından asılı olmayaraq)
+// Müəllimin əl ilə qeydi: ya tələbə tapşırığı "etmiş"/"etməmiş" sayılır (done, cəhd sayından asılı olmayaraq),
+// ya da say düzəldilir (adjust: +1 – bir cəhd bağışlandı, -1 – bir cəhd sayılmadı). İkisi birdən olmur.
 model AssignmentOverride {
   assignmentId String
   studentId    String
-  done         Boolean
+  done         Boolean?
+  adjust       Int        @default(0)
   createdAt    DateTime   @default(now())
   assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)

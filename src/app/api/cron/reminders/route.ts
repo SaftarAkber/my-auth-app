@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serverError } from "@/lib/guards";
 import { fmtAz, sendPush } from "@/lib/push";
-import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts } from "@/lib/assignments";
+import { ASSIGNMENT_SELECT, assignmentStudents, countedAttempts, progressFor } from "@/lib/assignments";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 
 /**
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
         if (!claimed.count) continue;
         const students = await assignmentStudents(a);
         const counted = await countedAttempts(a, students.map((x) => x.id));
-        const todo = students.filter((x) => (counted.get(x.id)?.length ?? 0) < a.minAttempts).map((x) => x.id);
+        const todo = students.filter((x) => progressFor(a, x.id, counted.get(x.id)?.length ?? 0).status !== "done").map((x) => x.id);
         const sent = await sendPush(todo, {
           title: `Tapşırıq: ${s.text}`,
           body: `${a.package.name}${a.minAttempts > 1 ? ` – ən azı ${a.minAttempts} dəfə` : ""} · ${fmtAz(a.deadline)}`,

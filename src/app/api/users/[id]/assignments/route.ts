@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { forbidden, notFound, serverError, unauthorized } from "@/lib/guards";
-import { ASSIGNMENT_SELECT, countedAttempts, statusFor } from "@/lib/assignments";
+import { ASSIGNMENT_SELECT, countedAttempts, progressFor } from "@/lib/assignments";
 import { percent } from "@/lib/format";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -55,6 +55,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       const n = attempts.length;
       const avg = n ? Math.round(attempts.reduce((s, t) => s + percent(t.score, t.totalScore), 0) / n) : null;
       const o = a.overrides.find((x) => x.studentId === id);
+      const p = progressFor(a, id, n, now);
       const groupId = a.groups.find((g) => myGroups.includes(g.groupId))?.groupId ?? null;
       items.push({
         id: a.id,
@@ -66,10 +67,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         deadline: a.deadline,
         note: a.note,
         coinReward: a.coinReward,
-        count: n,
+        count: p.count,
         avg,
-        status: statusFor(a, id, n, now),
+        status: p.status,
         override: o ? o.done : null,
+        manual: p.manual,
         href: groupId ? `/student/groups/${groupId}?tab=tests&pkg=${a.package.id}` : "/student/my-tests",
         attempts: attempts.map((t) => ({ id: t.id, score: t.score, totalScore: t.totalScore, finishedAt: t.finishedAt })),
       });
